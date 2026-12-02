@@ -89,8 +89,18 @@ packages = ["app"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Makes `import app...` work when pytest runs from backend/, without
+# requiring the package to be pip-installed first.
+pythonpath = ["."]
+markers = [
+    "slow: needs the embedding model (~20s on first load in a session)",
+]
 # Lets async test functions run without an explicit decorator on each one.
 asyncio_mode = "auto"
+# Pinned explicitly: pytest-asyncio warns that this default is changing, and
+# an event loop scope that shifts under you is an unpleasant thing to debug
+# in the graph tests later.
+asyncio_default_fixture_loop_scope = "function"
 # Readable failures by default; -q keeps passing runs quiet enough to spot
 # the one that broke.
 addopts = "-q --strict-markers"
