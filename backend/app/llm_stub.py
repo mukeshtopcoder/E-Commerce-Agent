@@ -46,7 +46,8 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableLambda
 from pydantic import BaseModel
 
-from app.schemas import Comparison, ComparisonItem, Intent
+from app.schemas import (Comparison, ComparisonItem, Intent,
+                         OrchestratorDecision, Route)
 
 # ===========================================================================
 # Misbehaviour switch
@@ -159,12 +160,28 @@ def _retrieved_ids(prompt: str) -> tuple[list[str], list[str]]:
 
 
 def _user_text(messages: list[BaseMessage]) -> str:
-    """The last human message, or the whole prompt if there is none."""
+    """What the shopper actually said - not the scaffolding around it.
+
+    Nodes build a human message containing a <context> block (cart state,
+    previous results, previous intent) followed by the shopper's own words in
+    a <shopper_message> block. Treating all of that as "what the user said"
+    makes the stub read its own scaffolding: it scraped product ids out of
+    the context's last_results line and reported them as references, and
+    matched the word "cart" in "cart: empty" as a request to add to the cart.
+
+    So when the tagged block is present, that is the shopper's message.
+    """
+    raw = ""
     for m in reversed(messages):
         if m.type == "human":
             c = m.content
-            return c if isinstance(c, str) else " ".join(map(str, c))
-    return _prompt_text(messages)
+            raw = c if isinstance(c, str) else " ".join(map(str, c))
+            break
+    else:
+        raw = _prompt_text(messages)
+
+    match = re.search(r"<shopper_message>(.*?)</shopper_message>", raw, re.S | re.I)
+    return match.group(1).strip() if match else raw
 
 
 def _build_intent(messages: list[BaseMessage]) -> Intent:
@@ -209,6 +226,65 @@ def _build_intent(messages: list[BaseMessage]) -> Intent:
         size=size,
         colour=next((c for c in _COLOURS if c in low), None),
         quantity=qty,
+    )
+
+
+#: Words that give a route away. Checked in order - the first match wins, so
+#: more specific signals come first.
+_ROUTE_SIGNALS: tuple[tuple[Route, tuple[str, ...]], ...] = (
+    (Route.OUT_OF_SCOPE, ("poem", "joke", "capital of", "write me", "sing", "weather in")),
+    (Route.POLICY_QUESTION, ("return", "refund", "exchange", "swap", "deliver",
+                             "warranty", "guarantee", "price match", "postage")),
+    (Route.CHECKOUT, ("check out", "checkout", "place the order", "place order",
+                      "complete the order", "pay now")),
+    (Route.CART_ACTION, ("add ", "put ", "basket", "cart", "buy it", "buy them",
+                         "i'll take", "remove ")),
+    (Route.REFINE, ("cheaper", "warmer", "lighter", "instead", "something else",
+                    "in blue", "in black", "i meant", "what about")),
+)
+
+
+def _build_orchestrator_decision(messages: list[BaseMessage]) -> OrchestratorDecision:
+    """Route a turn by reading the context block the node supplied.
+
+    Reads the same <context> block the real model is given - cart state and
+    whether a previous search exists - so the stub reaches the same route for
+    the same reasons, and the whole graph is demoable offline.
+    """
+    text = _user_text(messages)
+    prompt = _prompt_text(messages)
+    low = text.lower()
+
+    cart_empty = "cart: empty" in prompt
+    has_previous = "previous_intent: none" not in prompt
+
+    route = Route.FIND_AND_RECOMMEND
+    for candidate, signals in _ROUTE_SIGNALS:
+        if any(s in low for s in signals):
+            route = candidate
+            break
+
+    # Two context-dependent corrections, matching the prompt's rules.
+    if route is Route.REFINE and not has_previous:
+        # "Something cheaper" with nothing to refine is a fresh search.
+        route = Route.FIND_AND_RECOMMEND
+    if route is Route.CART_ACTION and not cart_empty and (
+        "buy" in low or "check" in low
+    ):
+        route = Route.CHECKOUT
+    if route is Route.CHECKOUT and cart_empty:
+        # Nothing to check out yet, so the items must be proposed first.
+        route = Route.CART_ACTION
+
+    ids = [pid for pid in _PRODUCT_ID.findall(text)]
+    if ids and route is Route.FIND_AND_RECOMMEND:
+        route = Route.PRODUCT_QUESTION
+
+    return OrchestratorDecision(
+        route=route,
+        intent=_build_intent(messages),
+        reasoning=f"stub routed to {route.value}",
+        referenced_product_ids=ids,
     )
 
 
@@ -404,6 +480,8 @@ class StubChatModel(BaseChatModel):
             name = getattr(schema, "__name__", "")
             if name == "Intent":
                 return _build_intent(msgs)
+            if name == "OrchestratorDecision":
+                return _build_orchestrator_decision(msgs)
             if name == "Comparison":
                 return _build_comparison(_prompt_text(msgs))
             return _auto_instance(schema)

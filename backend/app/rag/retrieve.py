@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 from app.config import settings
 from app.rag import embeddings as emb
 from app.rag import index as vindex
-from app.schemas import RelaxationNote, RetrievedPolicy, RetrievedProduct
+from app.schemas import NearMiss, RelaxationNote, RetrievedPolicy, RetrievedProduct
 from app.services import catalog
 from app.services.catalog import SOFT_FILTER_ORDER, ProductFilters
 
@@ -71,19 +71,6 @@ TAG_GATED_POLICIES: dict[str, frozenset[str]] = {
     "POL-03": frozenset({"hygiene_nonreturnable"}),
     "POL-06": frozenset({"warranty_2y", "warranty_lifetime"}),
 }
-
-
-@dataclass(frozen=True, slots=True)
-class NearMiss:
-    """A product that failed exactly one constraint.
-
-    Worth surfacing: "excluded only because it is 2.00 over budget" is useful
-    to a shopper and to anyone judging whether the filters are behaving.
-    A product that failed four constraints is just irrelevant.
-    """
-
-    product_id: str
-    reason: str
 
 
 @dataclass(frozen=True, slots=True)

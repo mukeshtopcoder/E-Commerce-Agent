@@ -280,6 +280,35 @@ class Intent(BaseModel):
         return _pounds_to_pence(self.max_price)
 
 
+class OrchestratorDecision(BaseModel):
+    """The orchestrator's single structured output: where to go, and why.
+
+    Route and intent are produced in one call rather than two. They are not
+    independent - "something cheaper" is only a ``refine`` because of what
+    the intent carries over from the previous turn - and splitting them would
+    mean two model calls that can disagree with each other.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    route: Route = Field(description="Exactly one route for this turn.")
+    intent: Intent = Field(
+        description=(
+            "The shopping goal as structured fields. For a refine turn, the "
+            "previous intent with the requested change applied. For a turn "
+            "with no product context, an empty Intent."
+        )
+    )
+    reasoning: str = Field(
+        default="",
+        max_length=200,
+        description="One short sentence on why this route. Shown in the trace.",
+    )
+    #: Product IDs the user referred to, if any - "is P-007 breathable?" or
+    #: "add the second one". Resolved to real ids by the node, not invented here.
+    referenced_product_ids: list[str] = Field(default_factory=list)
+
+
 class RetrievedProduct(BaseModel):
     """A product that survived filtering, with its retrieval score.
 
@@ -307,6 +336,19 @@ class RelaxationNote(BaseModel):
 
     dropped: list[str] = Field(default_factory=list)
     reason: str = ""
+
+
+class NearMiss(BaseModel):
+    """A product that failed exactly one hard constraint.
+
+    Worth carrying through the graph: "excluded only because it is 2.00 over
+    budget" is useful to a shopper, and lets a dead-end search still say
+    something true instead of "no results". A product that failed four
+    constraints is simply irrelevant and is not recorded.
+    """
+
+    product_id: str
+    reason: str
 
 
 class MarketCheck(BaseModel):
