@@ -1,0 +1,49 @@
+# ---- Secrets -------------------------------------------------------------
+# The Anthropic API key lives here. Never tracked. Design rule 7.
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# ---- Python --------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ---- Generated data ------------------------------------------------------
+# orders.json is written at runtime by the app, not authored by us.
+# The directory is kept; the file is not.
+backend/data/orders.json
+
+# ---- Logs ----------------------------------------------------------------
+# llm_calls.jsonl records prompts and token counts - regenerable, and
+# prompt text does not belong in git history.
+logs/
+*.jsonl
+!backend/eval/testset.jsonl
+
+# ---- Evaluation output ---------------------------------------------------
+# Timestamped run artifacts. Regenerable; un-ignore a final run if you
+# want it committed as demo evidence.
+backend/eval/results/
+!backend/eval/results/.gitkeep
+
+# ---- Frontend ------------------------------------------------------------
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.local
+
+# ---- Editors and OS ------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
