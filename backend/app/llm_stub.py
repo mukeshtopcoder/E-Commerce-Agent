@@ -136,19 +136,36 @@ def _prompt_text(messages: list[BaseMessage]) -> str:
     return "\n".join(parts)
 
 
-def _sources_block(prompt: str) -> str:
-    """Return just the <sources>...</sources> section, if present.
+def _sources_block(text: str) -> str:
+    """Return the <sources>...</sources> section, if present.
 
-    IDs are read from here rather than the whole prompt so the stub cites
-    only what was actually retrieved - which is the behaviour the grounding
-    checker exists to verify.
+    Takes the LAST match, not the first. System prompts in this project
+    document the sources format by showing an example block - complete with
+    plausible policy ids - and taking the first match meant the stub read
+    that illustration instead of the real sources, then cited policies that
+    were never retrieved.
+
+    Callers pass only the human message for the same reason.
     """
-    match = re.search(r"<sources>(.*?)</sources>", prompt, re.S | re.I)
-    return match.group(1) if match else prompt
+    matches = re.findall(r"<sources>(.*?)</sources>", text, re.S | re.I)
+    return matches[-1] if matches else text
 
 
-def _retrieved_ids(prompt: str) -> tuple[list[str], list[str]]:
-    block = _sources_block(prompt)
+def _human_payload(messages: list[BaseMessage]) -> str:
+    """The last human message, raw.
+
+    Sources and context live here; the system prompt is instructions. Mixing
+    them is how the stub ends up reading its own scaffolding.
+    """
+    for m in reversed(messages):
+        if m.type == "human":
+            c = m.content
+            return c if isinstance(c, str) else " ".join(map(str, c))
+    return _prompt_text(messages)
+
+
+def _retrieved_ids(text: str) -> tuple[list[str], list[str]]:
+    block = _sources_block(text)
     products = list(dict.fromkeys(_PRODUCT_ID.findall(block)))
     policies = list(dict.fromkeys(_POLICY_ID.findall(block)))
     return products, policies
@@ -365,7 +382,37 @@ def _auto_instance(schema: type[BaseModel]) -> BaseModel:
 # ===========================================================================
 
 
-def _compose_answer(prompt: str) -> str:
+def _compose_policy_answer(prompt: str) -> str:
+    """A policy-shaped answer, citing the policies actually supplied.
+
+    Separate from the product path because the shapes differ: a policy answer
+    names the governing rule and its condition, and never mentions a price.
+    Falling through to the product path here produced "I could not find
+    anything in the catalogue" as the answer to "can I return the socks?".
+    """
+    _, policies = _retrieved_ids(prompt)
+    behaviour = current_behaviour()
+
+    if not policies:
+        return (
+            "I do not have a policy covering that. Customer service will be "
+            "able to tell you for certain."
+        )
+
+    governing = policies[0]
+    answer = (
+        f"That is covered by [{governing}], which applies to this item. "
+        "The conditions in that policy are what decide it."
+    )
+    if len(policies) > 1:
+        answer += f" The general rule in [{policies[1]}] also applies where it does not conflict."
+
+    if behaviour is StubBehaviour.INVENT_POLICY:
+        answer += " This is also covered by [POL-99]."
+    return answer
+
+
+def _compose_answer(prompt: str, call_site: str = "") -> str:
     """Write an answer citing only what the prompt actually supplied.
 
     Prices are written as ``{{price:P-xxx}}`` placeholders, never as numbers -
@@ -374,6 +421,11 @@ def _compose_answer(prompt: str) -> str:
     """
     products, policies = _retrieved_ids(prompt)
     behaviour = current_behaviour()
+
+    # A policy question supplies policies and no products. Answering it with
+    # the product path would say "nothing in the catalogue matched".
+    if call_site == "policy_answer" or (policies and not products):
+        return _compose_policy_answer(prompt)
 
     if behaviour is StubBehaviour.NO_MATCH or not products:
         base = (
@@ -436,12 +488,12 @@ class StubChatModel(BaseChatModel):
         run_manager: CallbackManagerForLLMRun | None = None,
         **kwargs: Any,
     ) -> ChatResult:
-        prompt = _prompt_text(messages)
+        payload = _human_payload(messages)
 
-        if self.call_site == "ping" or "pong" in prompt.lower():
+        if self.call_site == "ping" or "pong" in payload.lower():
             text = "pong"
         else:
-            text = _compose_answer(prompt)
+            text = _compose_answer(payload, call_site=self.call_site)
 
         message = AIMessage(
             content=text,
@@ -483,7 +535,7 @@ class StubChatModel(BaseChatModel):
             if name == "OrchestratorDecision":
                 return _build_orchestrator_decision(msgs)
             if name == "Comparison":
-                return _build_comparison(_prompt_text(msgs))
+                return _build_comparison(_human_payload(msgs))
             return _auto_instance(schema)
 
         runnable = RunnableLambda(_invoke)

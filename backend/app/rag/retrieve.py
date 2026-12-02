@@ -123,9 +123,24 @@ def _relax_until_match(filters: ProductFilters) -> tuple[ProductFilters, list[st
 
 
 def _collect_near_misses(filters: ProductFilters, kept: set[str]) -> list[NearMiss]:
-    """Products excluded by exactly one constraint, cheapest first."""
+    """Products that are the right *kind* of thing but failed one constraint.
+
+    Products in another category are excluded from consideration entirely.
+    A dry bag is not a near miss for "waterproof jacket under 20 pounds" just
+    because it happens to be cheap - and since misses are ordered by price,
+    letting category failures in means the cheapest irrelevant product wins
+    and the answer becomes "nothing matched; closest was a dry bag".
+
+    What a shopper wants to hear is "the cheapest waterproof jacket is
+    49.99", so the pool is restricted to the category they asked for.
+    """
+    pool = catalog.all_products()
+    if filters.category is not None:
+        wanted = filters.category.strip().lower()
+        pool = tuple(p for p in pool if p.category == wanted)
+
     misses: list[NearMiss] = []
-    for product in catalog.all_products():
+    for product in pool:
         if product.id in kept:
             continue
         reasons = catalog.explain_exclusion(product, filters)
