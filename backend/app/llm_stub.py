@@ -1,0 +1,450 @@
+"""A fake chat model: no network, no cost, no variance.
+
+This is what makes steps 8-57 buildable offline, and it stays the test and CI
+default forever after the cutover - because on Claude 5.5 you cannot set
+``temperature=0``, so the stub is the *only* way a test suite is repeatable.
+
+----------------------------------------------------------------------------
+The design rule that makes it worth anything
+----------------------------------------------------------------------------
+**It templates on its input; it does not return canned blobs.**
+
+The assemble stub reads the ``<sources>`` block it was handed and cites IDs
+*from it*. The Intent stub actually parses the shopper's sentence. So
+retrieval, filtering, citation validation, placeholder substitution and cart
+maths all stay genuinely under test - only the prose is fake.
+
+A stub returning a fixed string would make every test pass while proving
+nothing, which is worse than no test at all.
+
+----------------------------------------------------------------------------
+It must also misbehave on demand
+----------------------------------------------------------------------------
+The grounding checker's retry path, its safe fallback, and the structured
+output retry only ever execute when the model gets something wrong. With a
+stub that is always correct, those paths ship untested and first run during
+the demo.
+
+So::
+
+    with behaving_as(StubBehaviour.INVENT_PRODUCT):
+        ...                      # the model now cites [P-999], which was
+                                 # never retrieved. The checker must catch it.
+"""
+
+from __future__ import annotations
+
+import re
+from contextlib import contextmanager
+from enum import StrEnum
+from typing import Any, Iterator, get_args, get_origin
+
+from langchain_core.callbacks import CallbackManagerForLLMRun
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.runnables import RunnableLambda
+from pydantic import BaseModel
+
+from app.schemas import Comparison, ComparisonItem, Intent
+
+# ===========================================================================
+# Misbehaviour switch
+# ===========================================================================
+
+
+class StubBehaviour(StrEnum):
+    """Ways the stub can be wrong, so error paths can be tested."""
+
+    NORMAL = "normal"
+    #: Cite a product ID that was never retrieved. The grounding checker
+    #: must reject it, retry once, then fall back.
+    INVENT_PRODUCT = "invent_product"
+    #: Same for a policy ID.
+    INVENT_POLICY = "invent_policy"
+    #: Write a price in prose instead of using the {{price:P-xxx}}
+    #: placeholder. Violates the grounding contract; must be caught.
+    LITERAL_PRICE = "literal_price"
+    #: Produce structured output that fails schema validation, exercising
+    #: the "retry once with the error attached" path.
+    MALFORMED_STRUCTURED = "malformed_structured"
+    #: Claim nothing matched, for testing the no-results answer.
+    NO_MATCH = "no_match"
+
+
+_behaviour: StubBehaviour = StubBehaviour.NORMAL
+
+
+@contextmanager
+def behaving_as(behaviour: StubBehaviour) -> Iterator[None]:
+    """Temporarily make the stub misbehave in a specific way."""
+    global _behaviour
+    previous = _behaviour
+    _behaviour = behaviour
+    try:
+        yield
+    finally:
+        _behaviour = previous
+
+
+def current_behaviour() -> StubBehaviour:
+    return _behaviour
+
+
+# ===========================================================================
+# Reading the prompt
+# ===========================================================================
+
+_PRODUCT_ID = re.compile(r"\bP-\d{3}\b")
+_POLICY_ID = re.compile(r"\bPOL-\d{2}\b")
+
+#: Feature words the catalogue uses. Matching these is what lets the stub
+#: produce an Intent that actually drives retrieval.
+_FEATURES = (
+    "waterproof", "water-resistant", "breathable", "insulated", "windproof",
+    "lightweight", "packable", "taped seams", "merino",
+)
+_ITEM_TYPES = {
+    "jacket": "jackets", "coat": "jackets", "shell": "jackets", "fleece": "midlayers",
+    "boots": "footwear", "shoes": "footwear", "trainers": "footwear",
+    "socks": "accessories", "gloves": "accessories", "hat": "accessories",
+    "gaiters": "accessories", "trousers": "trousers", "overtrousers": "trousers",
+    "daypack": "bags", "backpack": "bags", "rucksack": "bags",
+    "poles": "bags", "flask": "bags", "base layer": "midlayers", "thermal": "midlayers",
+}
+_SEASONS = ("winter", "summer", "autumn", "spring")
+_ACTIVITIES = ("hiking", "walking", "running", "climbing", "camping")
+_COLOURS = ("black", "blue", "red", "green", "grey", "navy", "orange")
+
+_BUDGET = re.compile(
+    r"(?:under|below|less than|cheaper than|max(?:imum)?|up to|within)\s*"
+    r"[£$]?\s*(\d+(?:\.\d{1,2})?)",
+    re.I,
+)
+_BARE_PRICE = re.compile(r"[£$]\s*(\d+(?:\.\d{1,2})?)")
+_SIZE = re.compile(r"\bsize\s+(XS|S|M|L|XL|XXL)\b|\b(XS|S|M|L|XL|XXL)\b")
+_QTY = re.compile(r"\b(\d+)\s*(?:x|of them|pairs?)\b|\b(two|three|four|five)\b", re.I)
+_WORD_NUMBERS = {"two": 2, "three": 3, "four": 4, "five": 5}
+
+
+def _prompt_text(messages: list[BaseMessage]) -> str:
+    parts: list[str] = []
+    for m in messages:
+        c = m.content
+        parts.append(c if isinstance(c, str) else " ".join(map(str, c)))
+    return "\n".join(parts)
+
+
+def _sources_block(prompt: str) -> str:
+    """Return just the <sources>...</sources> section, if present.
+
+    IDs are read from here rather than the whole prompt so the stub cites
+    only what was actually retrieved - which is the behaviour the grounding
+    checker exists to verify.
+    """
+    match = re.search(r"<sources>(.*?)</sources>", prompt, re.S | re.I)
+    return match.group(1) if match else prompt
+
+
+def _retrieved_ids(prompt: str) -> tuple[list[str], list[str]]:
+    block = _sources_block(prompt)
+    products = list(dict.fromkeys(_PRODUCT_ID.findall(block)))
+    policies = list(dict.fromkeys(_POLICY_ID.findall(block)))
+    return products, policies
+
+
+# ===========================================================================
+# Building an Intent from the shopper's own words
+# ===========================================================================
+
+
+def _user_text(messages: list[BaseMessage]) -> str:
+    """The last human message, or the whole prompt if there is none."""
+    for m in reversed(messages):
+        if m.type == "human":
+            c = m.content
+            return c if isinstance(c, str) else " ".join(map(str, c))
+    return _prompt_text(messages)
+
+
+def _build_intent(messages: list[BaseMessage]) -> Intent:
+    """Parse a goal heuristically.
+
+    Not clever, and not meant to be. It only has to be good enough that the
+    demo query produces a correct Intent, so everything downstream of the
+    orchestrator is exercised with realistic input.
+    """
+    text = _user_text(messages)
+    low = text.lower()
+
+    budget: float | None = None
+    if m := _BUDGET.search(text):
+        budget = float(m.group(1))
+    elif m := _BARE_PRICE.search(text):
+        budget = float(m.group(1))
+
+    item_type = next((k for k in _ITEM_TYPES if k in low), None)
+    category = _ITEM_TYPES.get(item_type) if item_type else None
+
+    must_have = [f for f in _FEATURES if f in low]
+    # "waterproof" also matches inside "water-resistant"; prefer the explicit one
+    if "water-resistant" in must_have and "waterproof" in must_have:
+        must_have.remove("waterproof")
+
+    size: str | None = None
+    if m := _SIZE.search(text):
+        size = (m.group(1) or m.group(2) or "").upper() or None
+
+    qty = 1
+    if m := _QTY.search(text):
+        qty = int(m.group(1)) if m.group(1) else _WORD_NUMBERS.get((m.group(2) or "").lower(), 1)
+
+    return Intent(
+        item_type=item_type,
+        category=category,
+        max_price=budget,
+        must_have=must_have,
+        season=next((s for s in _SEASONS if s in low), None),
+        activity=next((a for a in _ACTIVITIES if a in low), None),
+        size=size,
+        colour=next((c for c in _COLOURS if c in low), None),
+        quantity=qty,
+    )
+
+
+def _build_comparison(prompt: str) -> Comparison:
+    """Rank whatever products were retrieved, in the order given."""
+    products, _ = _retrieved_ids(prompt)
+    top = products[:3]
+    items = [
+        ComparisonItem(
+            product_id=pid,
+            rank=i + 1,
+            strengths=["meets the stated requirements"],
+            trade_offs=["see specifications"],
+        )
+        for i, pid in enumerate(top)
+    ]
+    cited = " ".join(f"[{p}]" for p in top) or "no candidates"
+    return Comparison(items=items, summary=f"Compared {len(top)} options: {cited}.")
+
+
+# ===========================================================================
+# Generic fallback for schemas added in later steps
+# ===========================================================================
+
+
+def _dummy_for(annotation: Any) -> Any:
+    """A minimal value satisfying a type annotation."""
+    origin = get_origin(annotation)
+    args = get_args(annotation)
+
+    if origin is None:
+        if annotation is str:
+            return "stub"
+        if annotation is bool:
+            return False
+        if annotation is int:
+            return 1
+        if annotation is float:
+            return 1.0
+        if isinstance(annotation, type) and issubclass(annotation, StrEnum):
+            return list(annotation)[0]
+        if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+            return _auto_instance(annotation)
+        return "stub"
+
+    if origin is list:
+        return []
+    if origin is dict:
+        return {}
+    # Optional[X] / X | None / Literal[...]
+    if type(None) in args:
+        return None
+    if all(not isinstance(a, type) for a in args):  # Literal["a","b"]
+        return args[0]
+    return _dummy_for(args[0])
+
+
+def _auto_instance(schema: type[BaseModel]) -> BaseModel:
+    """Construct *some* valid instance of a schema we have no builder for.
+
+    Keeps the stub working as schemas are added in later steps, instead of
+    needing an edit here every time.
+    """
+    try:
+        return schema()
+    except Exception:
+        pass
+    kwargs = {
+        name: _dummy_for(field.annotation)
+        for name, field in schema.model_fields.items()
+        if field.is_required()
+    }
+    return schema(**kwargs)
+
+
+# ===========================================================================
+# Prose generation
+# ===========================================================================
+
+
+def _compose_answer(prompt: str) -> str:
+    """Write an answer citing only what the prompt actually supplied.
+
+    Prices are written as ``{{price:P-xxx}}`` placeholders, never as numbers -
+    exactly as the grounding contract demands of the real model. That means
+    the server-side substitution step is exercised on every stub run.
+    """
+    products, policies = _retrieved_ids(prompt)
+    behaviour = current_behaviour()
+
+    if behaviour is StubBehaviour.NO_MATCH or not products:
+        base = (
+            "I could not find anything in the catalogue that meets all of those "
+            "requirements. Relaxing the season or activity constraint would widen "
+            "the search."
+        )
+        if policies:
+            base += f" The relevant policy is [{policies[0]}]."
+        return base
+
+    top = products[0]
+    lines = [
+        f"Based on what is in the catalogue, [{top}] is the closest match at "
+        f"{{{{price:{top}}}}}."
+    ]
+    if len(products) > 1:
+        others = ", ".join(f"[{p}] at {{{{price:{p}}}}}" for p in products[1:3])
+        lines.append(f"Also worth considering: {others}.")
+    if policies:
+        cited = " and ".join(f"[{p}]" for p in policies[:2])
+        lines.append(f"Returns and delivery for this item are covered by {cited}.")
+
+    answer = " ".join(lines)
+
+    if behaviour is StubBehaviour.INVENT_PRODUCT:
+        answer += " You might also like [P-999], which is excellent."
+    elif behaviour is StubBehaviour.INVENT_POLICY:
+        answer += " This is also covered by [POL-99]."
+    elif behaviour is StubBehaviour.LITERAL_PRICE:
+        answer = answer.replace(f"{{{{price:{top}}}}}", "£89.99")
+
+    return answer
+
+
+# ===========================================================================
+# The model
+# ===========================================================================
+
+
+class StubChatModel(BaseChatModel):
+    """A BaseChatModel that answers from its own input. Never calls out."""
+
+    call_site: str = ""
+    tier: str = "main"
+    max_tokens: int = 1024
+
+    @property
+    def _llm_type(self) -> str:
+        return "stub"
+
+    @property
+    def _identifying_params(self) -> dict[str, Any]:
+        return {"call_site": self.call_site, "tier": self.tier}
+
+    def _generate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: CallbackManagerForLLMRun | None = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        prompt = _prompt_text(messages)
+
+        if self.call_site == "ping" or "pong" in prompt.lower():
+            text = "pong"
+        else:
+            text = _compose_answer(prompt)
+
+        message = AIMessage(
+            content=text,
+            response_metadata={"model_name": "stub", "call_site": self.call_site},
+            usage_metadata={"input_tokens": 0, "output_tokens": 0, "total_tokens": 0},
+        )
+        return ChatResult(generations=[ChatGeneration(message=message)])
+
+    # ----------------------------------------------------------------------
+    # Structured output
+    # ----------------------------------------------------------------------
+
+    def with_structured_output(
+        self,
+        schema: Any,
+        *,
+        include_raw: bool = False,
+        method: str | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Return a runnable producing a validated instance of ``schema``.
+
+        Overridden rather than going through ``bind_tools``: the stub has no
+        wire format to emulate, and node code cannot tell the difference -
+        it calls ``structured(...).invoke(...)`` either way.
+        """
+
+        def _invoke(messages: Any) -> Any:
+            msgs = _coerce_messages(messages)
+
+            if current_behaviour() is StubBehaviour.MALFORMED_STRUCTURED:
+                # Raises ValidationError, exactly as a bad real response would,
+                # so the "retry once with the error attached" path runs.
+                return schema(**{"__stub_invalid__": "forced failure"})
+
+            name = getattr(schema, "__name__", "")
+            if name == "Intent":
+                return _build_intent(msgs)
+            if name == "Comparison":
+                return _build_comparison(_prompt_text(msgs))
+            return _auto_instance(schema)
+
+        runnable = RunnableLambda(_invoke)
+        if include_raw:
+            return RunnableLambda(
+                lambda m: {
+                    "raw": self.invoke(m),
+                    "parsed": _invoke(m),
+                    "parsing_error": None,
+                }
+            )
+        return runnable
+
+
+def _coerce_messages(value: Any) -> list[BaseMessage]:
+    """Accept the same inputs a real chat model does.
+
+    Node code may pass a string, a list of (role, text) tuples, or real
+    message objects. The stub should not care which.
+    """
+    from langchain_core.messages import HumanMessage, SystemMessage
+    from langchain_core.prompt_values import PromptValue
+
+    if isinstance(value, PromptValue):
+        return list(value.to_messages())
+    if isinstance(value, str):
+        return [HumanMessage(content=value)]
+    if isinstance(value, BaseMessage):
+        return [value]
+
+    out: list[BaseMessage] = []
+    for item in value:
+        if isinstance(item, BaseMessage):
+            out.append(item)
+        elif isinstance(item, tuple) and len(item) == 2:
+            role, text = item
+            out.append(
+                SystemMessage(content=text) if role == "system" else HumanMessage(content=text)
+            )
+        else:
+            out.append(HumanMessage(content=str(item)))
+    return out
