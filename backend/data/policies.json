@@ -1,0 +1,66 @@
+[
+  {
+    "id": "POL-01",
+    "title": "Returns and refunds",
+    "category": "returns",
+    "applies_to": ["all"],
+    "body": "You may return most items within 30 days of delivery for a full refund. Items must be unworn and unused, in their original condition, with all tags still attached and in their original packaging where practical. Try things on indoors and over your own clothing; outdoor use, mud, or removed tags mean an item can no longer be refunded. Start a return from your order confirmation page and print the prepaid returns label. Returns posted using our label are free of charge; if you use your own carrier the postage is yours to pay and the parcel remains your responsibility until it reaches us. Refunds are issued to the original payment method within 5 working days of the parcel arriving at our warehouse, and your bank may take a further 2 to 3 days to show it. Delivery charges you paid on the original order are refunded only when the whole order is returned. Certain items cannot be returned once worn for hygiene reasons; see POL-03, which takes precedence over this policy for those items.",
+    "effective_date": "2026-01-01"
+  },
+  {
+    "id": "POL-02",
+    "title": "Exchanges",
+    "category": "returns",
+    "applies_to": ["all"],
+    "body": "If an item does not fit, you can exchange it for a different size or colour of the same product within 30 days of delivery, provided the item is unworn and the replacement is in stock. Exchanges are free: we pay the return postage and the postage on the replacement, and there is no restocking fee. Request an exchange from your order confirmation page and choose the size or colour you want instead; we hold that stock for 14 days while your return is in transit. If the size you need has sold out by the time your parcel reaches us, we refund you in full instead and tell you by email rather than substituting a different item. You can exchange a given order line once. A second change of mind is handled as a return under POL-01 followed by a new order. Items that cannot be returned for hygiene reasons under POL-03 cannot be exchanged once worn either.",
+    "effective_date": "2026-01-01"
+  },
+  {
+    "id": "POL-03",
+    "title": "Non-returnable and hygiene items",
+    "category": "returns",
+    "applies_to": ["accessories", "midlayers"],
+    "body": "For hygiene reasons, items worn next to the skin cannot be returned, exchanged or refunded once they have been worn or once sealed packaging has been opened. This applies to socks, sock liners, base layer tops, base layer leggings, thermal underwear, and neck gaiters, buffs and balaclavas that cover the face. This policy takes precedence over the standard returns policy POL-01 and the exchange policy POL-02 for these items. You may still return them if they are unworn and the packaging is intact and unopened, within the usual 30 day window. If a hygiene item arrives faulty, damaged or is not what you ordered, your legal rights are unaffected and we will refund or replace it regardless of whether it has been worn: contact us with a photograph and we will resolve it without asking you to post the item back. Multipacks count as a single item, so opening one pair of a two pack of socks makes the whole pack non-returnable.",
+    "effective_date": "2026-01-01"
+  },
+  {
+    "id": "POL-04",
+    "title": "Standard delivery",
+    "category": "delivery",
+    "applies_to": ["all"],
+    "body": "Standard delivery is free of charge on every order, with no minimum spend, and arrives within 3 to 5 working days. Orders placed before 2pm on a working day are picked the same day; orders placed after 2pm, at a weekend or on a bank holiday are picked on the next working day. Working days are Monday to Friday excluding public holidays. We deliver to mainland United Kingdom addresses only, including Northern Ireland, and we do not currently ship outside the UK. Deliveries to the Scottish Highlands and Islands, the Isle of Man and the Channel Islands can take 2 working days longer than the quoted window. You will receive a dispatch email with tracking when your parcel leaves the warehouse. If nobody is in, the carrier leaves a card and attempts redelivery the following working day, then holds the parcel at a local depot for 7 days before returning it to us.",
+    "effective_date": "2026-01-01"
+  },
+  {
+    "id": "POL-05",
+    "title": "Express delivery",
+    "category": "delivery",
+    "applies_to": ["all"],
+    "body": "Express delivery costs 4.99 GBP per order, regardless of how many items you buy, and arrives on the next working day. Order before 2pm on a working day for next working day delivery; order after 2pm and the parcel is dispatched the following working day and arrives the day after that. Express orders placed on a Friday before 2pm arrive on Saturday; express orders placed over a weekend arrive on Tuesday. Express delivery is not available to the Scottish Highlands and Islands, the Isle of Man or the Channel Islands, where standard delivery under POL-04 is the only option. If an express parcel arrives later than the promised day for any reason within our control, we refund the 4.99 GBP delivery charge automatically without you having to ask. The express charge itself is refunded only if the whole order is returned, in line with POL-01.",
+    "effective_date": "2026-01-01"
+  },
+  {
+    "id": "POL-06",
+    "title": "Warranty",
+    "category": "warranty",
+    "applies_to": ["jackets", "footwear", "bags", "trousers", "midlayers"],
+    "body": "All clothing, footwear and equipment carries a 2 year warranty from the date of delivery against manufacturing defects, including failed seam taping, delaminating membranes, broken zips, faulty buckles and sole separation. Rucksacks and daypacks marked as lifetime guaranteed are covered for the practical lifetime of the product rather than 2 years. The warranty covers faults in materials and workmanship. It does not cover ordinary wear, abrasion from rock or scree, damage from crampons or ice axes, tears caused by snagging, dog chews, accidental damage, or the gradual loss of water repellency that every fabric experiences and that can usually be restored by washing and reproofing. To make a claim, send photographs of the fault and your order number; we will repair the item, replace it, or refund it at our discretion, and we pay the postage both ways on an accepted claim. Warranty cover stays with the original purchaser and is not transferable if you sell the item on.",
+    "effective_date": "2026-01-01"
+  },
+  {
+    "id": "POL-07",
+    "title": "Price match",
+    "category": "pricing",
+    "applies_to": ["all"],
+    "body": "If you find the same item, in the same size and colour, cheaper at another United Kingdom retailer, we will match that price. The competitor must be a UK based retailer with the item genuinely in stock and available to order at the lower price, and the comparison must include their delivery charge. We do not match marketplace or auction listings, grey imports, members-only or trade pricing, clearance of discontinued lines, cashback offers, or prices shown during a competitor's flash sale of less than 24 hours. Request a price match before you order, or within 14 days of delivery if the lower price appears afterwards, and we refund the difference to your original payment method. Send us a link to the competitor's product page; we aim to respond within one working day. Price matching cannot be combined with a discount code on the same order.",
+    "effective_date": "2026-01-01"
+  },
+  {
+    "id": "POL-08",
+    "title": "Payments and security",
+    "category": "payments",
+    "applies_to": ["all"],
+    "body": "We accept Visa, Mastercard and American Express. Card details are handled by our payment provider and tokenised, which means we never see or store your full card number: our systems hold only a token reference and the last four digits, shown to you at checkout so you can confirm which card is being used. Payment is authorised when you place the order and captured when the order is dispatched, so a cancelled order never results in a charge, only a short-lived authorisation hold that your bank releases within a few working days. All prices are shown in pounds sterling and include VAT at the prevailing rate. Your order total is calculated and confirmed by us at checkout before any payment is taken, and no payment is ever taken without you explicitly confirming the order. If a payment is declined we tell you the reason the provider gave and your basket is kept so you can try another card.",
+    "effective_date": "2026-01-01"
+  }
+]

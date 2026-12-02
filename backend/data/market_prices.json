@@ -1,0 +1,207 @@
+{
+  "P-001": [
+    { "store": "Alpine Outfitters", "price": 89.99, "link": "https://example.com/alpine-outfitters/fellside-3-layer", "checked_at": "2026-11-18T09:14:00Z" },
+    { "store": "The Gear Shed", "price": 97.00, "link": "https://example.com/gear-shed/fellside-3l", "checked_at": "2026-11-18T09:15:00Z" },
+    { "store": "Crag & Fell", "price": 102.50, "link": "https://example.com/crag-and-fell/fellside", "checked_at": "2026-11-18T09:17:00Z" }
+  ],
+  "P-002": [
+    { "store": "TrailMart", "price": 94.99, "link": "https://example.com/trailmart/ridgeline-shell", "checked_at": "2026-11-18T09:18:00Z" },
+    { "store": "SummitGear Direct", "price": 97.50, "link": "https://example.com/summitgear/ridgeline", "checked_at": "2026-11-18T09:19:00Z" },
+    { "store": "Hilltop Sports", "price": 99.00, "link": "https://example.com/hilltop/northpeak-ridgeline", "checked_at": "2026-11-18T09:21:00Z" }
+  ],
+  "P-003": [
+    { "store": "Alpine Outfitters", "price": 54.99, "link": "https://example.com/alpine-outfitters/tarn-rain-shell", "checked_at": "2026-11-18T09:22:00Z" },
+    { "store": "TrailMart", "price": 58.50, "link": "https://example.com/trailmart/tarn-shell", "checked_at": "2026-11-18T09:23:00Z" },
+    { "store": "The Gear Shed", "price": 61.00, "link": "https://example.com/gear-shed/moorfoot-tarn", "checked_at": "2026-11-18T09:25:00Z" }
+  ],
+  "P-004": [
+    { "store": "Crag & Fell", "price": 109.99, "link": "https://example.com/crag-and-fell/glencoe-storm", "checked_at": "2026-11-18T09:26:00Z" },
+    { "store": "SummitGear Direct", "price": 112.50, "link": "https://example.com/summitgear/glencoe", "checked_at": "2026-11-18T09:27:00Z" },
+    { "store": "Hilltop Sports", "price": 114.00, "link": "https://example.com/hilltop/glencoe-storm-jacket", "checked_at": "2026-11-18T09:29:00Z" }
+  ],
+  "P-005": [
+    { "store": "Alpine Outfitters", "price": 99.99, "link": "https://example.com/alpine-outfitters/cairn-pro", "checked_at": "2026-11-18T09:30:00Z" },
+    { "store": "The Gear Shed", "price": 108.00, "link": "https://example.com/gear-shed/cairn-pro-hardshell", "checked_at": "2026-11-18T09:31:00Z" },
+    { "store": "TrailMart", "price": 114.95, "link": "https://example.com/trailmart/craglin-cairn", "checked_at": "2026-11-18T09:33:00Z" }
+  ],
+  "P-006": [
+    { "store": "Hilltop Sports", "price": 67.50, "link": "https://example.com/hilltop/hillside-softshell", "checked_at": "2026-11-18T09:34:00Z" },
+    { "store": "Crag & Fell", "price": 74.99, "link": "https://example.com/crag-and-fell/hillside", "checked_at": "2026-11-18T09:35:00Z" },
+    { "store": "SummitGear Direct", "price": 79.00, "link": "https://example.com/summitgear/moorfoot-hillside", "checked_at": "2026-11-18T09:37:00Z" }
+  ],
+  "P-007": [
+    { "store": "TrailMart", "price": 115.00, "link": "https://example.com/trailmart/dalesman-parka", "checked_at": "2026-11-18T09:38:00Z" },
+    { "store": "Alpine Outfitters", "price": 119.99, "link": "https://example.com/alpine-outfitters/dalesman", "checked_at": "2026-11-18T09:39:00Z" },
+    { "store": "The Gear Shed", "price": 124.50, "link": "https://example.com/gear-shed/winter-parka", "checked_at": "2026-11-18T09:41:00Z" }
+  ],
+  "P-008": [
+    { "store": "SummitGear Direct", "price": 52.50, "link": "https://example.com/summitgear/peakline-packable", "checked_at": "2026-11-18T09:42:00Z" },
+    { "store": "Hilltop Sports", "price": 54.99, "link": "https://example.com/hilltop/peakline", "checked_at": "2026-11-18T09:43:00Z" },
+    { "store": "Crag & Fell", "price": 57.00, "link": "https://example.com/crag-and-fell/packable-waterproof", "checked_at": "2026-11-18T09:45:00Z" }
+  ],
+  "P-009": [
+    { "store": "Crag & Fell", "price": 155.00, "link": "https://example.com/crag-and-fell/summit-alpine", "checked_at": "2026-11-18T09:46:00Z" },
+    { "store": "Alpine Outfitters", "price": 169.99, "link": "https://example.com/alpine-outfitters/summit-alpine-shell", "checked_at": "2026-11-18T09:47:00Z" },
+    { "store": "TrailMart", "price": 174.00, "link": "https://example.com/trailmart/craglin-summit", "checked_at": "2026-11-18T09:49:00Z" }
+  ],
+  "P-010": [
+    { "store": "The Gear Shed", "price": 92.00, "link": "https://example.com/gear-shed/brecon-lined", "checked_at": "2026-11-18T09:50:00Z" },
+    { "store": "Hilltop Sports", "price": 99.99, "link": "https://example.com/hilltop/brecon-rain-jacket", "checked_at": "2026-11-18T09:51:00Z" },
+    { "store": "SummitGear Direct", "price": 105.00, "link": "https://example.com/summitgear/fellgate-brecon", "checked_at": "2026-11-18T09:53:00Z" }
+  ],
+
+  "P-011": [
+    { "store": "Alpine Outfitters", "price": 124.50, "link": "https://example.com/alpine-outfitters/grampian-boot", "checked_at": "2026-11-18T10:02:00Z" },
+    { "store": "TrailMart", "price": 129.99, "link": "https://example.com/trailmart/grampian", "checked_at": "2026-11-18T10:03:00Z" },
+    { "store": "Crag & Fell", "price": 134.00, "link": "https://example.com/crag-and-fell/northpeak-grampian", "checked_at": "2026-11-18T10:05:00Z" }
+  ],
+  "P-012": [
+    { "store": "Hilltop Sports", "price": 69.99, "link": "https://example.com/hilltop/tarn-trail-shoe", "checked_at": "2026-11-18T10:06:00Z" },
+    { "store": "The Gear Shed", "price": 78.00, "link": "https://example.com/gear-shed/tarn-trail", "checked_at": "2026-11-18T10:07:00Z" },
+    { "store": "SummitGear Direct", "price": 82.50, "link": "https://example.com/summitgear/moorfoot-tarn-shoe", "checked_at": "2026-11-18T10:09:00Z" }
+  ],
+  "P-013": [
+    { "store": "TrailMart", "price": 79.99, "link": "https://example.com/trailmart/fellgate-mid", "checked_at": "2026-11-18T10:10:00Z" },
+    { "store": "Alpine Outfitters", "price": 84.50, "link": "https://example.com/alpine-outfitters/fellgate-mid-boot", "checked_at": "2026-11-18T10:11:00Z" },
+    { "store": "Hilltop Sports", "price": 86.00, "link": "https://example.com/hilltop/mid-waterproof-boot", "checked_at": "2026-11-18T10:13:00Z" }
+  ],
+  "P-014": [
+    { "store": "Crag & Fell", "price": 79.00, "link": "https://example.com/crag-and-fell/approach-shoe", "checked_at": "2026-11-18T10:14:00Z" },
+    { "store": "SummitGear Direct", "price": 87.50, "link": "https://example.com/summitgear/craglin-approach", "checked_at": "2026-11-18T10:15:00Z" },
+    { "store": "The Gear Shed", "price": 92.00, "link": "https://example.com/gear-shed/approach", "checked_at": "2026-11-18T10:17:00Z" }
+  ],
+  "P-015": [
+    { "store": "Hilltop Sports", "price": 42.50, "link": "https://example.com/hilltop/moorfoot-wellington", "checked_at": "2026-11-18T10:18:00Z" },
+    { "store": "TrailMart", "price": 44.99, "link": "https://example.com/trailmart/wellington", "checked_at": "2026-11-18T10:19:00Z" },
+    { "store": "Alpine Outfitters", "price": 47.00, "link": "https://example.com/alpine-outfitters/wellie", "checked_at": "2026-11-18T10:21:00Z" }
+  ],
+  "P-016": [
+    { "store": "Alpine Outfitters", "price": 149.99, "link": "https://example.com/alpine-outfitters/summit-gtx", "checked_at": "2026-11-18T10:22:00Z" },
+    { "store": "Crag & Fell", "price": 164.00, "link": "https://example.com/crag-and-fell/summit-gtx-boot", "checked_at": "2026-11-18T10:23:00Z" },
+    { "store": "The Gear Shed", "price": 172.50, "link": "https://example.com/gear-shed/trekking-boot-gtx", "checked_at": "2026-11-18T10:25:00Z" }
+  ],
+  "P-017": [
+    { "store": "SummitGear Direct", "price": 54.99, "link": "https://example.com/summitgear/peakline-runner", "checked_at": "2026-11-18T10:26:00Z" },
+    { "store": "Hilltop Sports", "price": 58.99, "link": "https://example.com/hilltop/trail-runner", "checked_at": "2026-11-18T10:27:00Z" },
+    { "store": "TrailMart", "price": 62.00, "link": "https://example.com/trailmart/fellgate-runner", "checked_at": "2026-11-18T10:29:00Z" }
+  ],
+
+  "P-018": [
+    { "store": "The Gear Shed", "price": 39.99, "link": "https://example.com/gear-shed/merino-base-top", "checked_at": "2026-11-18T10:34:00Z" },
+    { "store": "Alpine Outfitters", "price": 46.50, "link": "https://example.com/alpine-outfitters/northpeak-merino", "checked_at": "2026-11-18T10:35:00Z" },
+    { "store": "Crag & Fell", "price": 49.99, "link": "https://example.com/crag-and-fell/merino-200", "checked_at": "2026-11-18T10:37:00Z" }
+  ],
+  "P-019": [
+    { "store": "TrailMart", "price": 41.00, "link": "https://example.com/trailmart/craglin-microfleece", "checked_at": "2026-11-18T10:38:00Z" },
+    { "store": "Hilltop Sports", "price": 42.99, "link": "https://example.com/hilltop/microfleece", "checked_at": "2026-11-18T10:39:00Z" },
+    { "store": "SummitGear Direct", "price": 45.50, "link": "https://example.com/summitgear/micro-fleece-pullover", "checked_at": "2026-11-18T10:41:00Z" }
+  ],
+  "P-020": [
+    { "store": "Crag & Fell", "price": 54.99, "link": "https://example.com/crag-and-fell/grid-fleece", "checked_at": "2026-11-18T10:42:00Z" },
+    { "store": "The Gear Shed", "price": 62.00, "link": "https://example.com/gear-shed/fellgate-grid", "checked_at": "2026-11-18T10:43:00Z" },
+    { "store": "Alpine Outfitters", "price": 66.50, "link": "https://example.com/alpine-outfitters/grid-hoodie", "checked_at": "2026-11-18T10:45:00Z" }
+  ],
+  "P-021": [
+    { "store": "Hilltop Sports", "price": 28.99, "link": "https://example.com/hilltop/thermal-leggings", "checked_at": "2026-11-18T10:46:00Z" },
+    { "store": "TrailMart", "price": 30.50, "link": "https://example.com/trailmart/moorfoot-thermal", "checked_at": "2026-11-18T10:47:00Z" },
+    { "store": "SummitGear Direct", "price": 32.99, "link": "https://example.com/summitgear/base-leggings", "checked_at": "2026-11-18T10:49:00Z" }
+  ],
+  "P-022": [
+    { "store": "Alpine Outfitters", "price": 64.99, "link": "https://example.com/alpine-outfitters/powerstretch", "checked_at": "2026-11-18T10:50:00Z" },
+    { "store": "Crag & Fell", "price": 72.00, "link": "https://example.com/crag-and-fell/northpeak-powerstretch", "checked_at": "2026-11-18T10:51:00Z" },
+    { "store": "The Gear Shed", "price": 75.50, "link": "https://example.com/gear-shed/stretch-midlayer", "checked_at": "2026-11-18T10:53:00Z" }
+  ],
+  "P-023": [
+    { "store": "SummitGear Direct", "price": 57.50, "link": "https://example.com/summitgear/insulated-gilet", "checked_at": "2026-11-18T10:54:00Z" },
+    { "store": "TrailMart", "price": 59.99, "link": "https://example.com/trailmart/fellgate-gilet", "checked_at": "2026-11-18T10:55:00Z" },
+    { "store": "Hilltop Sports", "price": 62.00, "link": "https://example.com/hilltop/body-warmer", "checked_at": "2026-11-18T10:57:00Z" }
+  ],
+
+  "P-024": [
+    { "store": "The Gear Shed", "price": 44.99, "link": "https://example.com/gear-shed/ridgeline-overtrousers", "checked_at": "2026-11-18T11:02:00Z" },
+    { "store": "Hilltop Sports", "price": 52.00, "link": "https://example.com/hilltop/waterproof-overtrousers", "checked_at": "2026-11-18T11:03:00Z" },
+    { "store": "Crag & Fell", "price": 56.50, "link": "https://example.com/crag-and-fell/northpeak-overtrousers", "checked_at": "2026-11-18T11:05:00Z" }
+  ],
+  "P-025": [
+    { "store": "Alpine Outfitters", "price": 67.50, "link": "https://example.com/alpine-outfitters/softshell-trousers", "checked_at": "2026-11-18T11:06:00Z" },
+    { "store": "TrailMart", "price": 69.99, "link": "https://example.com/trailmart/craglin-softshell", "checked_at": "2026-11-18T11:07:00Z" },
+    { "store": "SummitGear Direct", "price": 72.00, "link": "https://example.com/summitgear/walking-softshell", "checked_at": "2026-11-18T11:09:00Z" }
+  ],
+  "P-026": [
+    { "store": "Crag & Fell", "price": 36.99, "link": "https://example.com/crag-and-fell/convertible-trousers", "checked_at": "2026-11-18T11:10:00Z" },
+    { "store": "The Gear Shed", "price": 39.50, "link": "https://example.com/gear-shed/zip-off-trousers", "checked_at": "2026-11-18T11:11:00Z" },
+    { "store": "Hilltop Sports", "price": 41.00, "link": "https://example.com/hilltop/moorfoot-convertible", "checked_at": "2026-11-18T11:13:00Z" }
+  ],
+  "P-027": [
+    { "store": "SummitGear Direct", "price": 72.99, "link": "https://example.com/summitgear/winter-lined-trousers", "checked_at": "2026-11-18T11:14:00Z" },
+    { "store": "Alpine Outfitters", "price": 82.00, "link": "https://example.com/alpine-outfitters/lined-walking-trousers", "checked_at": "2026-11-18T11:15:00Z" },
+    { "store": "TrailMart", "price": 87.50, "link": "https://example.com/trailmart/northpeak-winter-trousers", "checked_at": "2026-11-18T11:17:00Z" }
+  ],
+  "P-028": [
+    { "store": "Hilltop Sports", "price": 34.50, "link": "https://example.com/hilltop/rain-trousers", "checked_at": "2026-11-18T11:18:00Z" },
+    { "store": "Crag & Fell", "price": 36.99, "link": "https://example.com/crag-and-fell/fellgate-rain-trousers", "checked_at": "2026-11-18T11:19:00Z" },
+    { "store": "The Gear Shed", "price": 38.00, "link": "https://example.com/gear-shed/lightweight-waterproof-trousers", "checked_at": "2026-11-18T11:21:00Z" }
+  ],
+
+  "P-029": [
+    { "store": "TrailMart", "price": 14.99, "link": "https://example.com/trailmart/merino-hiking-socks", "checked_at": "2026-11-18T11:26:00Z" },
+    { "store": "SummitGear Direct", "price": 17.50, "link": "https://example.com/summitgear/northpeak-socks-2pk", "checked_at": "2026-11-18T11:27:00Z" },
+    { "store": "Alpine Outfitters", "price": 19.99, "link": "https://example.com/alpine-outfitters/merino-socks", "checked_at": "2026-11-18T11:29:00Z" }
+  ],
+  "P-030": [
+    { "store": "The Gear Shed", "price": 32.99, "link": "https://example.com/gear-shed/waterproof-gloves", "checked_at": "2026-11-18T11:30:00Z" },
+    { "store": "Crag & Fell", "price": 34.50, "link": "https://example.com/crag-and-fell/craglin-gloves", "checked_at": "2026-11-18T11:31:00Z" },
+    { "store": "Hilltop Sports", "price": 36.00, "link": "https://example.com/hilltop/insulated-waterproof-gloves", "checked_at": "2026-11-18T11:33:00Z" }
+  ],
+  "P-031": [
+    { "store": "Hilltop Sports", "price": 14.99, "link": "https://example.com/hilltop/merino-beanie", "checked_at": "2026-11-18T11:34:00Z" },
+    { "store": "TrailMart", "price": 16.00, "link": "https://example.com/trailmart/moorfoot-beanie", "checked_at": "2026-11-18T11:35:00Z" },
+    { "store": "SummitGear Direct", "price": 17.50, "link": "https://example.com/summitgear/wool-beanie", "checked_at": "2026-11-18T11:37:00Z" }
+  ],
+  "P-032": [
+    { "store": "Alpine Outfitters", "price": 21.99, "link": "https://example.com/alpine-outfitters/gaiters", "checked_at": "2026-11-18T11:38:00Z" },
+    { "store": "The Gear Shed", "price": 25.50, "link": "https://example.com/gear-shed/waterproof-gaiters", "checked_at": "2026-11-18T11:39:00Z" },
+    { "store": "Crag & Fell", "price": 27.99, "link": "https://example.com/crag-and-fell/fellgate-gaiters", "checked_at": "2026-11-18T11:41:00Z" }
+  ],
+  "P-033": [
+    { "store": "Crag & Fell", "price": 10.99, "link": "https://example.com/crag-and-fell/liner-socks", "checked_at": "2026-11-18T11:42:00Z" },
+    { "store": "Hilltop Sports", "price": 13.50, "link": "https://example.com/hilltop/sock-liners-3pk", "checked_at": "2026-11-18T11:43:00Z" },
+    { "store": "TrailMart", "price": 14.99, "link": "https://example.com/trailmart/northpeak-liners", "checked_at": "2026-11-18T11:45:00Z" }
+  ],
+  "P-034": [
+    { "store": "SummitGear Direct", "price": 16.99, "link": "https://example.com/summitgear/neck-gaiter", "checked_at": "2026-11-18T11:46:00Z" },
+    { "store": "Alpine Outfitters", "price": 17.50, "link": "https://example.com/alpine-outfitters/merino-buff", "checked_at": "2026-11-18T11:47:00Z" },
+    { "store": "The Gear Shed", "price": 18.99, "link": "https://example.com/gear-shed/craglin-neck-tube", "checked_at": "2026-11-18T11:49:00Z" }
+  ],
+  "P-035": [
+    { "store": "TrailMart", "price": 31.99, "link": "https://example.com/trailmart/insulated-mittens", "checked_at": "2026-11-18T11:50:00Z" },
+    { "store": "Hilltop Sports", "price": 36.00, "link": "https://example.com/hilltop/moorfoot-mittens", "checked_at": "2026-11-18T11:51:00Z" },
+    { "store": "Crag & Fell", "price": 38.50, "link": "https://example.com/crag-and-fell/winter-mitts", "checked_at": "2026-11-18T11:53:00Z" }
+  ],
+
+  "P-036": [
+    { "store": "Alpine Outfitters", "price": 69.99, "link": "https://example.com/alpine-outfitters/30l-daypack", "checked_at": "2026-11-18T12:02:00Z" },
+    { "store": "SummitGear Direct", "price": 78.50, "link": "https://example.com/summitgear/northpeak-30l", "checked_at": "2026-11-18T12:03:00Z" },
+    { "store": "The Gear Shed", "price": 84.00, "link": "https://example.com/gear-shed/daypack-30", "checked_at": "2026-11-18T12:05:00Z" }
+  ],
+  "P-037": [
+    { "store": "Crag & Fell", "price": 62.50, "link": "https://example.com/crag-and-fell/trekking-poles", "checked_at": "2026-11-18T12:06:00Z" },
+    { "store": "Hilltop Sports", "price": 64.99, "link": "https://example.com/hilltop/craglin-poles", "checked_at": "2026-11-18T12:07:00Z" },
+    { "store": "TrailMart", "price": 67.00, "link": "https://example.com/trailmart/alloy-poles-pair", "checked_at": "2026-11-18T12:09:00Z" }
+  ],
+  "P-038": [
+    { "store": "The Gear Shed", "price": 22.99, "link": "https://example.com/gear-shed/1l-vacuum-flask", "checked_at": "2026-11-18T12:10:00Z" },
+    { "store": "Alpine Outfitters", "price": 24.50, "link": "https://example.com/alpine-outfitters/flask-1l", "checked_at": "2026-11-18T12:11:00Z" },
+    { "store": "SummitGear Direct", "price": 26.00, "link": "https://example.com/summitgear/fellgate-flask", "checked_at": "2026-11-18T12:13:00Z" }
+  ],
+  "P-039": [
+    { "store": "Hilltop Sports", "price": 99.99, "link": "https://example.com/hilltop/45l-rucksack", "checked_at": "2026-11-18T12:14:00Z" },
+    { "store": "TrailMart", "price": 112.00, "link": "https://example.com/trailmart/moorfoot-45", "checked_at": "2026-11-18T12:15:00Z" },
+    { "store": "Crag & Fell", "price": 118.50, "link": "https://example.com/crag-and-fell/rucksack-45l", "checked_at": "2026-11-18T12:17:00Z" }
+  ],
+  "P-040": [
+    { "store": "SummitGear Direct", "price": 21.50, "link": "https://example.com/summitgear/dry-bag-set", "checked_at": "2026-11-18T12:18:00Z" },
+    { "store": "Alpine Outfitters", "price": 22.99, "link": "https://example.com/alpine-outfitters/drybags-3pk", "checked_at": "2026-11-18T12:19:00Z" },
+    { "store": "The Gear Shed", "price": 24.50, "link": "https://example.com/gear-shed/roll-top-dry-bags", "checked_at": "2026-11-18T12:21:00Z" }
+  ]
+}

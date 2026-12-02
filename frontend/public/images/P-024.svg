@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" width="400" height="500" role="img" aria-label="Ridgeline Waterproof Overtrousers by Northpeak - schematic placeholder">
+  <title>Ridgeline Waterproof Overtrousers by Northpeak - schematic placeholder</title>
+  <rect width="400" height="500" fill="#f1efe9"/>
+  <rect x="0.5" y="0.5" width="399" height="499" fill="none" stroke="#a39a86" stroke-opacity="0.45"/>
+  <g fill="none" stroke="#6b6454" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M152 120 L248 120 L248 150 L152 150 Z"/>
+      <path d="M152 150 L160 300 L190 300 L200 196 L210 300 L240 300 L248 150"/>
+      <path d="M200 196 L200 150"/>
+  </g>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">
+    <text x="200" y="372" font-size="22" font-weight="600" fill="#6b6454">Ridgeline Waterproof</text>
+    <text x="200" y="399" font-size="22" font-weight="600" fill="#6b6454">Overtrousers</text>
+    <text x="200" y="436" font-size="17" fill="#a39a86">NORTHPEAK</text>
+  </g>
+  <text x="22" y="478" font-family="ui-monospace, 'Cascadia Mono', Consolas, monospace" font-size="14" fill="#a39a86" letter-spacing="1.5">P-024</text>
+  <text x="378" y="478" text-anchor="end" font-family="system-ui, sans-serif" font-size="12" fill="#a39a86" letter-spacing="0.8">PLACEHOLDER</text>
+</svg>

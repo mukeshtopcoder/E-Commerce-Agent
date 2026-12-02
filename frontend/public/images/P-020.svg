@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" width="400" height="500" role="img" aria-label="Fellgate Grid Fleece Hoodie by Fellgate - schematic placeholder">
+  <title>Fellgate Grid Fleece Hoodie by Fellgate - schematic placeholder</title>
+  <rect width="400" height="500" fill="#eaf1e7"/>
+  <rect x="0.5" y="0.5" width="399" height="499" fill="none" stroke="#8aa47e" stroke-opacity="0.45"/>
+  <g fill="none" stroke="#4f6b44" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M152 126 L248 126 L258 288 L142 288 Z"/>
+      <path d="M152 126 L120 146 L134 220 L160 210"/>
+      <path d="M248 126 L280 146 L266 220 L240 210"/>
+      <path d="M177 126 Q200 150 223 126"/>
+  </g>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">
+    <text x="200" y="372" font-size="22" font-weight="600" fill="#4f6b44">Fellgate Grid Fleece</text>
+    <text x="200" y="399" font-size="22" font-weight="600" fill="#4f6b44">Hoodie</text>
+    <text x="200" y="436" font-size="17" fill="#8aa47e">FELLGATE</text>
+  </g>
+  <text x="22" y="478" font-family="ui-monospace, 'Cascadia Mono', Consolas, monospace" font-size="14" fill="#8aa47e" letter-spacing="1.5">P-020</text>
+  <text x="378" y="478" text-anchor="end" font-family="system-ui, sans-serif" font-size="12" fill="#8aa47e" letter-spacing="0.8">PLACEHOLDER</text>
+</svg>

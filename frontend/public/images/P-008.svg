@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" width="400" height="500" role="img" aria-label="Peakline Packable Waterproof Jacket by Fellgate - schematic placeholder">
+  <title>Peakline Packable Waterproof Jacket by Fellgate - schematic placeholder</title>
+  <rect width="400" height="500" fill="#e9eef3"/>
+  <rect x="0.5" y="0.5" width="399" height="499" fill="none" stroke="#8a9bab" stroke-opacity="0.45"/>
+  <g fill="none" stroke="#44586b" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M152 122 L248 122 L260 292 L140 292 Z"/>
+      <path d="M152 122 L118 142 L133 218 L160 208"/>
+      <path d="M248 122 L282 142 L267 218 L240 208"/>
+      <path d="M176 122 L200 152 L224 122"/>
+      <path d="M200 152 L200 292"/>
+  </g>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">
+    <text x="200" y="372" font-size="22" font-weight="600" fill="#44586b">Peakline Packable</text>
+    <text x="200" y="399" font-size="22" font-weight="600" fill="#44586b">Waterproof Jacket</text>
+    <text x="200" y="436" font-size="17" fill="#8a9bab">FELLGATE</text>
+  </g>
+  <text x="22" y="478" font-family="ui-monospace, 'Cascadia Mono', Consolas, monospace" font-size="14" fill="#8a9bab" letter-spacing="1.5">P-008</text>
+  <text x="378" y="478" text-anchor="end" font-family="system-ui, sans-serif" font-size="12" fill="#8a9bab" letter-spacing="0.8">PLACEHOLDER</text>
+</svg>

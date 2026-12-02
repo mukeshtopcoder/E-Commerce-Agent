@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" width="400" height="500" role="img" aria-label="Northpeak 30L Daypack by Northpeak - schematic placeholder">
+  <title>Northpeak 30L Daypack by Northpeak - schematic placeholder</title>
+  <rect width="400" height="500" fill="#e7f0f2"/>
+  <rect x="0.5" y="0.5" width="399" height="499" fill="none" stroke="#86a6ad" stroke-opacity="0.45"/>
+  <g fill="none" stroke="#44636b" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M146 162 Q146 147 161 147 L239 147 Q254 147 254 162 L254 290
+               Q254 300 244 300 L156 300 Q146 300 146 290 Z"/>
+      <path d="M146 198 L254 198"/>
+      <path d="M172 147 Q166 120 186 118 M228 147 Q234 120 214 118"/>
+      <rect x="176" y="226" width="48" height="42" rx="6"/>
+  </g>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">
+    <text x="200" y="372" font-size="22" font-weight="600" fill="#44636b">Northpeak 30L Daypack</text>
+    <text x="200" y="409" font-size="17" fill="#86a6ad">NORTHPEAK</text>
+  </g>
+  <text x="22" y="478" font-family="ui-monospace, 'Cascadia Mono', Consolas, monospace" font-size="14" fill="#86a6ad" letter-spacing="1.5">P-036</text>
+  <text x="378" y="478" text-anchor="end" font-family="system-ui, sans-serif" font-size="12" fill="#86a6ad" letter-spacing="0.8">PLACEHOLDER</text>
+</svg>
