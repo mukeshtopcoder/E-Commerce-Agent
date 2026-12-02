@@ -1,0 +1,96 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentic-shop-backend"
+version = "0.1.0"
+description = "Agentic E-commerce Assistant - six Claude agents, hybrid RAG, two human approval gates"
+readme = "../README.md"
+requires-python = ">=3.11,<3.14"
+
+# ---------------------------------------------------------------------------
+# Every version is pinned exactly. This is deliberate, not laziness.
+#
+# BUILD_PLAN.md lists "LangGraph / LangChain API churn" as a standing risk:
+# these libraries ship breaking changes often, and an unpinned build can fail
+# weeks from now because of an upstream release, not because of anything we
+# changed. Pins make the failure impossible; `pip install -U` makes it a
+# deliberate act.
+#
+# These specific versions were chosen because they are ALREADY INSTALLED and
+# working together on this machine under Python 3.13.5. Pinning to "latest"
+# instead would force a ~3GB torch re-download for no benefit.
+# ---------------------------------------------------------------------------
+dependencies = [
+    # --- Web layer ---------------------------------------------------------
+    # FastAPI serves both the storefront REST endpoints and the assistant.
+    # Pinned below starlette 1.x: see the note on sse-starlette at the bottom.
+    "fastapi==0.117.1",
+    "uvicorn==0.36.0",
+
+    # --- Validation and config ---------------------------------------------
+    # Pydantic is load-bearing here: the same models are the agents' structured
+    # output, the API request/response contract, and the JSON data validation.
+    "pydantic==2.11.9",
+    "pydantic-settings==2.15.0",
+
+    # --- Orchestration -----------------------------------------------------
+    # langgraph gives us StateGraph and interrupt(); langgraph-checkpoint is
+    # pinned explicitly because we import InMemorySaver from it directly,
+    # so it is our dependency, not just a transitive one.
+    "langgraph==1.2.24",
+    "langgraph-checkpoint==4.3.2",
+    "langchain-core==1.8.4",
+
+    # --- Model access ------------------------------------------------------
+    # langchain-anthropic wraps ChatAnthropic so it drops into LangGraph nodes.
+    # The raw anthropic SDK is pinned alongside it as the documented escape
+    # hatch (BUILD_PLAN.md section 3a): if langchain-anthropic lags a Claude
+    # API change, llm.py can bypass it without a new dependency.
+    "langchain-anthropic==1.7.13",
+    "anthropic==2.8.0",
+
+    # --- Retrieval ---------------------------------------------------------
+    # MiniLM embeddings (via sentence-transformers) and the FAISS index.
+    # These are the heavy ones - already present, hence the pins.
+    "sentence-transformers==6.0.0",
+    "faiss-cpu==1.16.0",
+    "numpy==2.2.6",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    # The LangGraph API is async (astream, ainvoke), so the gate and graph
+    # tests are async too. Without this plugin pytest silently skips them,
+    # which is worse than failing.
+    "pytest-asyncio==1.5.0",
+]
+
+# ---------------------------------------------------------------------------
+# NOT included, deliberately:
+#
+#   sse-starlette - Server-Sent Events for the live agent trace. Decision C6
+#     made SSE optional (REST first; streaming only if time allows). It also
+#     requires starlette >=1.10, while this environment has starlette 0.48
+#     under fastapi 0.117 - adding it now forces an upgrade that risks
+#     breaking FastAPI for a feature we have not built yet. Add it in Phase 4
+#     alongside the actual streaming work, and bump fastapi at the same time.
+#
+#   httpx - was in the original plan for SerpAPI calls. Decision C8 dropped
+#     SerpAPI entirely (market prices are dummy JSON), so nothing in this
+#     project makes an outbound HTTP call of its own. The anthropic SDK
+#     brings its own httpx. A direct dependency we never import is noise.
+# ---------------------------------------------------------------------------
+
+[tool.setuptools]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Lets async test functions run without an explicit decorator on each one.
+asyncio_mode = "auto"
+# Readable failures by default; -q keeps passing runs quiet enough to spot
+# the one that broke.
+addopts = "-q --strict-markers"
