@@ -211,6 +211,28 @@ def describe() -> dict[str, Any]:
     }
 
 
+def warm_llm() -> float:
+    """Pay the one-off cost of building a structured-output runnable.
+
+    Measured at ~3 seconds on first call and ~0.1ms thereafter: LangChain and
+    Pydantic building their machinery, not anything to do with a model. Left
+    unwarmed, that 3 seconds lands on the shopper's first question, where the
+    plan budgets under a second to the first trace event.
+
+    Called from the CLI boot and the FastAPI startup hook, where a wait is
+    already expected and visible.
+
+    Returns the seconds spent, for the startup log.
+    """
+    import time as _time
+
+    from app.schemas import OrchestratorDecision
+
+    started = _time.perf_counter()
+    structured(OrchestratorDecision, tier="fast", call_site="warmup")
+    return _time.perf_counter() - started
+
+
 def ping(tier: Tier = "fast") -> str:
     """Send one trivial message and return the reply.
 
