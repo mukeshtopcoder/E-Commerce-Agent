@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Callable, Sequence
 
 from app.schemas import (
@@ -62,7 +63,11 @@ PRODUCT_CITATION = re.compile(r"\[(P-\d{3})\]")
 POLICY_CITATION = re.compile(r"\[(POL-\d{2})\]")
 PRICE_PLACEHOLDER = re.compile(r"\{\{price:(P-\d{3})\}\}")
 #: A currency figure written out: "£89.99", "89.99 GBP", "GBP 89.99".
-LITERAL_PRICE = re.compile(r"(?:£\s?\d[\d,]*(?:\.\d{2})?)|(?:\b\d[\d,]*\.\d{2}\s?GBP\b)")
+#: A currency figure written out. The digit groups deliberately cannot end in
+#: a comma, or "£99, though" captures as "£99,".
+LITERAL_PRICE = re.compile(
+    r"(?:£\s?\d{1,3}(?:,\d{3})*(?:\.\d{2})?)|(?:\b\d{1,3}(?:,\d{3})*\.\d{2}\s?GBP\b)"
+)
 #: Any leftover placeholder, including ones we do not know how to fill.
 ANY_PLACEHOLDER = re.compile(r"\{\{[^}]+\}\}")
 
@@ -285,25 +290,61 @@ def check_constraints(
 
 
 def _normalise_figure(figure: str) -> str:
-    """Strip currency decoration so '£4.99', '4.99 GBP' and '4.99' compare equal."""
-    return re.sub(r"[^\d.]", "", figure)
+    """Canonical pence value, so figures compare by what they mean.
+
+    '£100', '£100.00' and '100.00 GBP' are the same amount written three
+    ways. Comparing the stripped strings made them three different things,
+    which meant a budget of £100.00 in the findings did not ground the model
+    writing '£100' - a false rejection that is invisible until you look.
+    """
+    digits = re.sub(r"[^\d.]", "", figure)
+    if not digits:
+        return ""
+    try:
+        return str(int(round(float(digits) * 100)))
+    except ValueError:
+        return digits
+
+
+@lru_cache(maxsize=1)
+def _catalogue_prices() -> frozenset[str]:
+    """Every product price, in canonical pence.
+
+    These are never grounded as literals, no matter where they appear. A
+    product's price must reach the shopper through a {{price:P-xxx}}
+    placeholder so that the number comes from products.json at render time.
+
+    Without this the rule is undermined by its own context: a findings block
+    mentioning "ours £89.99" in a market comparison would make the model
+    free to write £89.99 in prose, which is exactly what the placeholder
+    exists to prevent.
+    """
+    return frozenset(str(p.price_pence) for p in catalog.all_products())
 
 
 def check_literal_prices(text: str, source_texts: Sequence[str]) -> list[Violation]:
     """Flag a currency figure the model wrote rather than read.
 
-    A figure is grounded if it appears in one of the retrieved sources. This
-    is precise rather than blunt, and it works because of a decision made
-    back in embeddings.py: **product documents deliberately exclude price**.
+    A figure is grounded if it appears **anywhere the model was shown** -
+    the retrieved sources, and also the findings block the assemble node
+    builds. It works because of a decision made back in embeddings.py:
+    **product documents deliberately exclude price**.
 
     So a product's price can never be found in a product source and is always
     flagged - it must come through a {{price:P-xxx}} placeholder. Whereas
     "4.99 GBP" appears verbatim in POL-05's body, so quoting it in an answer
     that cites POL-05 is reading, not inventing.
 
-    That distinction matters for the assembled answer, which cites products
-    and quotes policy figures in the same breath. A cruder check would either
-    reject the delivery fee or let invented product prices through.
+    The findings block matters just as much, and testing the assemble
+    prompt's own examples against this function is what revealed it: four of
+    seven were rejected for echoing the shopper's budget ("over the £100 you
+    set") or quoting the market range. Both are legitimate - the budget came
+    from the shopper and the range from market_prices.json - and both would
+    have produced pointless retries at the cutover, presenting as "the model
+    keeps failing validation".
+
+    Citation checking stays strict regardless: only figure-grounding is
+    widened by context.
     """
     haystack = " ".join(source_texts)
     grounded = {_normalise_figure(f) for f in LITERAL_PRICE.findall(haystack)}
@@ -311,15 +352,25 @@ def check_literal_prices(text: str, source_texts: Sequence[str]) -> list[Violati
     # source might equally say "a 4.99 charge".
     grounded |= set(re.findall(r"\d[\d,]*\.\d{2}", haystack))
 
+    catalogue = _catalogue_prices()
     violations: list[Violation] = []
     for figure in dict.fromkeys(LITERAL_PRICE.findall(text)):
-        if _normalise_figure(figure) in grounded:
+        value = _normalise_figure(figure)
+        if value in catalogue:
+            violations.append(
+                Violation(
+                    "literal_price",
+                    f"{figure!r} is a catalogue price written out; use "
+                    "{{price:P-xxx}} so it is rendered from products.json",
+                )
+            )
+            continue
+        if value in grounded:
             continue
         violations.append(
             Violation(
                 "literal_price",
-                f"{figure!r} appears in no source; product prices must use "
-                "{{price:P-xxx}}",
+                f"{figure!r} appears in nothing the model was shown",
             )
         )
     return violations
@@ -336,6 +387,7 @@ def validate(
     products: Sequence[RetrievedProduct] = (),
     policies: Sequence[RetrievedPolicy] = (),
     filters: ProductFilters | None = None,
+    context_texts: Sequence[str] = (),
 ) -> GroundingResult:
     """Run every check against one generated answer.
 
@@ -345,7 +397,14 @@ def validate(
     """
     allowed_products = [p.product_id for p in products]
     allowed_policies = [p.policy_id for p in policies]
-    source_texts = [p.source_text for p in products] + [p.source_text for p in policies]
+    # Figure-grounding considers everything the model was shown, including
+    # the findings block (the shopper's budget, the market range). Citation
+    # checking below still uses only the retrieved ids.
+    source_texts = (
+        [p.source_text for p in products]
+        + [p.source_text for p in policies]
+        + list(context_texts)
+    )
 
     cited_products, cited_policies = extract_citations(raw_text)
 
@@ -396,6 +455,7 @@ def ground(
     products: Sequence[RetrievedProduct] = (),
     policies: Sequence[RetrievedPolicy] = (),
     filters: ProductFilters | None = None,
+    context_texts: Sequence[str] = (),
     fallback: str = DEFAULT_FALLBACK,
 ) -> GroundingResult:
     """Generate, validate, retry once, then fall back.
@@ -409,7 +469,11 @@ def ground(
     turning a visible failure into an expensive invisible one.
     """
     first = validate(
-        generate(None), products=products, policies=policies, filters=filters
+        generate(None),
+        products=products,
+        policies=policies,
+        filters=filters,
+        context_texts=context_texts,
     )
     if first.ok:
         return first
@@ -419,6 +483,7 @@ def ground(
         products=products,
         policies=policies,
         filters=filters,
+        context_texts=context_texts,
     )
     second.attempts = 2
     if second.ok:
