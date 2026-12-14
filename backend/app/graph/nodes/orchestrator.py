@@ -153,6 +153,38 @@ def _resolve_references(
     return list(dict.fromkeys(from_model))
 
 
+def _merge_refine(previous: Intent | None, fresh: Intent, route: Route) -> Intent:
+    """On a refine, carry the previous intent forward under the new one.
+
+    The prompt tells the model to return the previous intent with the change
+    applied. Relying on that is fragile: restating eight fields correctly
+    every turn is exactly the kind of thing a model drops one of, and the
+    failure is silent. Observed with the stub, "something cheaper, in blue"
+    returned only ``colour=blue`` - so the jacket, the budget, waterproof,
+    winter and hiking all vanished and the search returned a neck gaiter.
+
+    Merging in code makes it deterministic: fields the shopper actually
+    changed this turn win, and everything else is inherited.
+
+    One asymmetry, from the prompt: a refine never raises the budget. Saying
+    "something cheaper" and getting more expensive results is the opposite of
+    what was asked.
+    """
+    if route != Route.REFINE or previous is None:
+        return fresh
+
+    merged = previous.model_dump()
+    for field_name, value in fresh.model_dump(exclude_defaults=True).items():
+        if value in (None, [], ""):
+            continue
+        merged[field_name] = value
+
+    if fresh.max_price is not None and previous.max_price is not None:
+        merged["max_price"] = min(fresh.max_price, previous.max_price)
+
+    return Intent(**merged)
+
+
 # ===========================================================================
 # The model call
 # ===========================================================================
@@ -231,12 +263,13 @@ def orchestrator_node(state: ShopState) -> dict:
     referenced = _resolve_references(
         user_text, decision.referenced_product_ids, previous_candidates
     )
+    intent = _merge_refine(state.get("intent"), decision.intent, decision.route)
 
     detail = decision.reasoning or f"route={decision.route.value}"
     return {
         **turn_reset(),
         "route": decision.route,
-        "intent": decision.intent,
+        "intent": intent,
         "referenced_product_ids": referenced,
         "trace": [
             trace_start(AGENT, "parse intent"),

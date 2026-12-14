@@ -422,6 +422,20 @@ def _compose_answer(prompt: str, call_site: str = "") -> str:
     products, policies = _retrieved_ids(prompt)
     behaviour = current_behaviour()
 
+    # The assemble node states the route in its findings block. Two of them
+    # have no sources at all, and answering those with the product path says
+    # "nothing in the catalogue matched" to someone who asked for a poem.
+    if "route: out_of_scope" in prompt:
+        if "clarification_needed:" in prompt:
+            return (
+                "I did not quite follow that. What are you looking for, and "
+                "is there a budget I should work to?"
+            )
+        return (
+            "That is outside what I can help with - I'm here for the outdoor "
+            "kit. Anything you are shopping for?"
+        )
+
     # A policy question supplies policies and no products. Answering it with
     # the product path would say "nothing in the catalogue matched".
     if call_site == "policy_answer" or (policies and not products):
