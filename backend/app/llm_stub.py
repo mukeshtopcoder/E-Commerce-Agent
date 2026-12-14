@@ -305,21 +305,68 @@ def _build_orchestrator_decision(messages: list[BaseMessage]) -> OrchestratorDec
     )
 
 
+_SPEC_IN_SOURCE = re.compile(
+    r'<product id="(P-\d{3})">(.*?)</product>', re.S | re.I
+)
+_RATING = re.compile(r"waterproof rating (\d+)")
+_WEIGHT = re.compile(r"weight (\d+) g")
+
+
 def _build_comparison(prompt: str) -> Comparison:
-    """Rank whatever products were retrieved, in the order given."""
-    products, _ = _retrieved_ids(prompt)
-    top = products[:3]
-    items = [
-        ComparisonItem(
-            product_id=pid,
-            rank=i + 1,
-            strengths=["meets the stated requirements"],
-            trade_offs=["see specifications"],
+    """Rank the retrieved products, with trade-offs read from their documents.
+
+    The generic version said "see specifications", which is precisely the
+    empty disclaimer the comparison prompt forbids - so the stub could not
+    satisfy the contract it exists to exercise. These trade-offs are weak
+    prose, but they are *derived from the source text* and comparative, which
+    is what the rule actually asks for.
+    """
+    block = _sources_block(prompt)
+    found = _SPEC_IN_SOURCE.findall(block)
+    if not found:
+        products, _ = _retrieved_ids(prompt)
+        found = [(pid, "") for pid in products]
+    found = found[:3]
+
+    ratings = {pid: int(m.group(1)) for pid, body in found if (m := _RATING.search(body))}
+    weights = {pid: int(m.group(1)) for pid, body in found if (m := _WEIGHT.search(body))}
+    heaviest = max(weights, key=weights.get) if weights else None
+    least_waterproof = min(ratings, key=ratings.get) if ratings else None
+
+    items: list[ComparisonItem] = []
+    for rank, (pid, body) in enumerate(found, 1):
+        strengths: list[str] = []
+        if pid in ratings:
+            strengths.append(f"rated {ratings[pid]}mm waterproof")
+        if pid in weights and pid != heaviest:
+            strengths.append(f"lighter than the alternatives at {weights[pid]}g")
+        if not strengths:
+            strengths.append("matches the stated requirements")
+
+        trade_offs: list[str] = []
+        if pid == least_waterproof and len(ratings) > 1:
+            trade_offs.append(
+                f"the lowest waterproof rating here at {ratings[pid]}mm"
+            )
+        if pid == heaviest and len(weights) > 1:
+            trade_offs.append(f"the heaviest of these at {weights[pid]}g")
+        if not trade_offs:
+            trade_offs.append("fewer features than the higher-specified options")
+
+        items.append(
+            ComparisonItem(
+                product_id=pid, rank=rank, strengths=strengths, trade_offs=trade_offs
+            )
         )
-        for i, pid in enumerate(top)
-    ]
-    cited = " ".join(f"[{p}]" for p in top) or "no candidates"
-    return Comparison(items=items, summary=f"Compared {len(top)} options: {cited}.")
+
+    cited = " ".join(f"[{item.product_id}]" for item in items) or "no candidates"
+    lead = items[0].product_id if items else None
+    summary = (
+        f"[{lead}] is the closest fit of the {len(items)} compared."
+        if lead
+        else f"Compared {cited}."
+    )
+    return Comparison(items=items, summary=summary)
 
 
 # ===========================================================================

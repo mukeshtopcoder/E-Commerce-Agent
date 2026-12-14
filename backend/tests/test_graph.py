@@ -183,8 +183,10 @@ class TestReducers:
         """operator.add, proven where it actually runs."""
         result = _turn(graph, "waterproof jacket under £100 for winter hiking", "red-1")
         agents = {e.agent for e in result["trace"]}
-        assert agents == {"orchestrator", "discovery", "policy", "assemble"}
-        assert len(result["trace"]) >= 8
+        assert agents == {
+            "orchestrator", "discovery", "comparison", "policy", "assemble"
+        }
+        assert len(result["trace"]) >= 10
 
     def test_messages_accumulate(self, graph):
         thread = "red-2"
@@ -204,6 +206,106 @@ class TestReducers:
 # ===========================================================================
 # Conversations
 # ===========================================================================
+
+
+class TestComparison:
+    """Optional feature, so it fails proportionately: unusable output is
+    dropped rather than shown, and a stylistic lapse is kept and noted."""
+
+    def test_ranks_the_candidates(self, graph):
+        result = _turn(graph, "waterproof jacket under £100 for winter hiking", "cmp-1")
+        comparison = result["comparison"]
+        assert comparison is not None
+        assert [i.rank for i in comparison.items] == [1, 2, 3]
+        allowed = {c.product_id for c in result["candidates"]}
+        assert all(i.product_id in allowed for i in comparison.items)
+
+    def test_every_item_has_a_trade_off(self, graph):
+        """A comparison where everything is excellent is a brochure."""
+        result = _turn(graph, "waterproof jacket under £100 for winter hiking", "cmp-2")
+        for item in result["comparison"].items:
+            assert item.trade_offs, f"{item.product_id} has no downside"
+            assert item.strengths
+
+    def test_market_check_is_attached_and_labelled(self, graph):
+        result = _turn(graph, "waterproof jacket under £100 for winter hiking", "cmp-3")
+        market = result["market_check"]
+        assert market is not None
+        assert market.position in ("below", "within", "above")
+        assert market.label == "Illustrative sample, not live data"
+
+    def test_comparison_reaches_the_final_answer(self, graph):
+        """Ranking nobody reads is wasted work."""
+        result = _turn(graph, "waterproof jacket under £100 for winter hiking", "cmp-4")
+        findings = build_findings(result)
+        assert "compared_1:" in findings
+        assert "trade-offs" in findings
+        assert "market_check:" in findings
+
+    def test_invented_id_is_a_hard_failure(self):
+        from app.graph.nodes.comparison import _check
+        from app.schemas import Comparison, ComparisonItem
+
+        bad = Comparison(
+            items=[ComparisonItem(product_id="P-999", rank=1,
+                                  strengths=["x"], trade_offs=["y"])],
+            summary="[P-999] wins.",
+        )
+        hard, _ = _check(bad, {"P-001", "P-002"})
+        assert hard and "P-999" in hard[0]
+
+    def test_price_in_a_comparison_is_a_hard_failure(self):
+        """Assemble renders prices; a figure written here can be stale."""
+        from app.graph.nodes.comparison import _check
+        from app.schemas import Comparison, ComparisonItem
+
+        priced = Comparison(
+            items=[ComparisonItem(product_id="P-002", rank=1,
+                                  strengths=["good value at £89.99"],
+                                  trade_offs=["heavy"])],
+            summary="[P-002] wins.",
+        )
+        hard, _ = _check(priced, {"P-002"})
+        assert hard and "price" in hard[0]
+
+    def test_missing_trade_off_is_soft(self):
+        """Dropping a useful comparison over a stylistic lapse is worse than
+        keeping it and noting the lapse."""
+        from app.graph.nodes.comparison import _check
+        from app.schemas import Comparison, ComparisonItem
+
+        weak = Comparison(
+            items=[ComparisonItem(product_id="P-002", rank=1,
+                                  strengths=["light"], trade_offs=[])],
+            summary="[P-002] wins.",
+        )
+        hard, soft = _check(weak, {"P-002"})
+        assert hard == []
+        assert soft and "no trade-off" in soft[0]
+
+    def test_single_candidate_skips_the_model(self, vector_indexes):
+        """One survivor is not a comparison - there is nothing to weigh."""
+        from app.graph.nodes.comparison import comparison_node
+
+        state = initial_state("s", "a waterproof climbing jacket under £70")
+        state["intent"] = Intent(category="jackets", max_price=70.0,
+                                 must_have=["waterproof"], season="winter",
+                                 activity="climbing")
+        state["route"] = Route.FIND_AND_RECOMMEND
+        state.update(discovery_node(state))
+        assert len(state["candidates"]) == 1
+
+        result = comparison_node(state)
+        assert result["comparison"] is None
+        assert result["market_check"] is not None, "still worth the price check"
+
+    def test_refine_does_not_compare(self, graph):
+        """A refine narrows an existing search; a fresh ranking is noise."""
+        thread = "cmp-5"
+        _turn(graph, "waterproof jacket under £100 for winter hiking", thread)
+        refined = _turn(graph, "something cheaper, in blue", thread, first=False)
+        assert refined["route"] == Route.REFINE
+        assert "comparison" not in {e.agent for e in refined["trace"][-6:]}
 
 
 class TestConversations:

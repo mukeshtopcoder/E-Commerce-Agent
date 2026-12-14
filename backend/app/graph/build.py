@@ -9,16 +9,15 @@ turns into movement.
 ----------------------------------------------------------------------------
 What is wired, and what is not yet
 ----------------------------------------------------------------------------
-Four nodes exist: orchestrator, discovery, policy, assemble. Three do not:
+Five nodes exist: orchestrator, discovery, comparison, policy, assemble.
+Two do not:
 
-* **comparison** (step 30) - will sit between discovery and policy on the
-  find_and_recommend path.
 * **cart / Gate 1** (step 33) - cart_action currently falls through to
   assemble, so the route resolves to an answer rather than an error.
 * **checkout / Gate 2** (step 39) - same.
 
 Those routes produce a sensible reply today and the right behaviour later.
-This file is expected to be edited three more times; a graph that grows with
+This file is expected to be edited twice more; a graph that grows with
 its nodes is not a smell.
 
 ----------------------------------------------------------------------------
@@ -42,6 +41,7 @@ from langgraph.graph import END, START, StateGraph
 from app import schemas
 from app.config import settings
 from app.graph.nodes.assemble import assemble_node
+from app.graph.nodes.comparison import comparison_node
 from app.graph.nodes.discovery import discovery_node
 from app.graph.nodes.orchestrator import orchestrator_node, route_from_state
 from app.graph.nodes.policy import policy_node
@@ -50,6 +50,7 @@ from app.schemas import Route
 
 ORCHESTRATOR = "orchestrator"
 DISCOVERY = "discovery"
+COMPARISON = "comparison"
 POLICY = "policy"
 ASSEMBLE = "assemble"
 
@@ -70,13 +71,14 @@ ROUTE_ENTRY: dict[str, str] = {
 
 
 def _after_discovery(state: ShopState) -> str:
-    """A full recommendation also checks the policies for the top pick.
+    """A full recommendation is compared and then policy-checked.
 
-    A refine or a product question does not: the shopper is narrowing a
-    search or asking a specification, and a returns paragraph is noise.
+    A refine or a product question goes straight to the answer: the shopper
+    is narrowing a search or asking a specification, and neither a ranked
+    comparison nor a returns paragraph is what they asked for.
     """
     route = state.get("route")
-    return POLICY if route == Route.FIND_AND_RECOMMEND else ASSEMBLE
+    return COMPARISON if route == Route.FIND_AND_RECOMMEND else ASSEMBLE
 
 
 #: Our own types that get written into checkpoints. LangGraph warns on
@@ -137,14 +139,16 @@ def build_graph(checkpointer: Any | None = None):
 
     graph.add_node(ORCHESTRATOR, orchestrator_node)
     graph.add_node(DISCOVERY, discovery_node)
+    graph.add_node(COMPARISON, comparison_node)
     graph.add_node(POLICY, policy_node)
     graph.add_node(ASSEMBLE, assemble_node)
 
     graph.add_edge(START, ORCHESTRATOR)
     graph.add_conditional_edges(ORCHESTRATOR, route_from_state, ROUTE_ENTRY)
     graph.add_conditional_edges(
-        DISCOVERY, _after_discovery, {POLICY: POLICY, ASSEMBLE: ASSEMBLE}
+        DISCOVERY, _after_discovery, {COMPARISON: COMPARISON, ASSEMBLE: ASSEMBLE}
     )
+    graph.add_edge(COMPARISON, POLICY)
     graph.add_edge(POLICY, ASSEMBLE)
     graph.add_edge(ASSEMBLE, END)
 
@@ -184,10 +188,9 @@ def thread_config(thread_id: str) -> dict[str, Any]:
 def describe_graph() -> dict[str, Any]:
     """Shape of the graph, for /api/health and for the trace panel."""
     return {
-        "nodes": [ORCHESTRATOR, DISCOVERY, POLICY, ASSEMBLE],
+        "nodes": [ORCHESTRATOR, DISCOVERY, COMPARISON, POLICY, ASSEMBLE],
         "routes": dict(ROUTE_ENTRY),
         "pending_nodes": {
-            "comparison": "step 30",
             "cart (gate 1)": "step 33",
             "checkout (gate 2)": "step 39",
         },
