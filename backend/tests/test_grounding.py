@@ -433,6 +433,71 @@ class TestPolicyPrompt:
         assert claim.lower() in catalog.get_policy(policy_id).body.lower()
 
 
+class TestComparisonPrompt:
+    """Its examples quote specifications. A wrong figure in a worked example
+    teaches the model that inventing plausible specifications is acceptable."""
+
+    @pytest.mark.parametrize(
+        "product_id, spec_key, expected",
+        [
+            ("P-001", "waterproof_rating_mm", 20000),
+            ("P-002", "waterproof_rating_mm", 20000),
+            ("P-003", "waterproof_rating_mm", 10000),
+            ("P-001", "weight_g", 445),
+            ("P-002", "weight_g", 420),
+            ("P-003", "weight_g", 280),
+            ("P-011", "weight_g", 1180),
+            ("P-013", "weight_g", 940),
+        ],
+    )
+    def test_quoted_specifications_are_real(self, product_id, spec_key, expected):
+        assert catalog.get_product(product_id).specs[spec_key] == expected
+
+    @pytest.mark.parametrize(
+        "product_id, feature, present",
+        [
+            ("P-001", "pit zips", True),
+            ("P-002", "pit zips", False),
+            ("P-003", "packable", True),
+        ],
+    )
+    def test_quoted_features_are_real(self, product_id, feature, present):
+        assert (feature in catalog.get_product(product_id).features) is present
+
+    @pytest.mark.parametrize(
+        "product_id, phrase",
+        [
+            ("P-011", "stiff midsole"),
+            ("P-013", "Less stiff"),
+            ("P-013", "quicker to break in"),
+        ],
+    )
+    def test_quoted_prose_claims_are_real(self, product_id, phrase):
+        assert phrase in catalog.get_product(product_id).description
+
+    def test_market_claim_matches_the_price_tool(self):
+        from app.services import price_tool
+
+        assert "P-003 sits above a sample range" in load_prompt("comparison")
+        assert price_tool.check_market_price("P-003").position == "above"
+
+    def test_examples_contain_no_prices(self):
+        """Comparison owns fit and trade-offs; assemble owns prices.
+
+        Two places that can state a price is two places a literal can leak.
+        """
+        body = load_prompt("comparison").split("<examples>")[1]
+        assert G.LITERAL_PRICE.findall(body) == []
+
+    def test_every_example_item_has_a_trade_off(self):
+        """A comparison where everything is excellent is not a comparison."""
+        body = load_prompt("comparison").split("<examples>")[1]
+        strengths = body.count("strengths:")
+        trade_offs = body.count("trade_offs:")
+        assert strengths == trade_offs, "every item needs both"
+        assert trade_offs >= 5
+
+
 class TestAssemblePromptExamples:
     """Every worked example must survive the checker that judges its output.
 
