@@ -26,46 +26,27 @@ raw semantic search.
 
 from __future__ import annotations
 
-import re
+
 import time
 
 from app.graph.state import ShopState, trace_done, trace_start, trace_tool
 from app.llm import get_llm
 from app.prompts import load_prompt
-from app.rag import retrieve
-from app.schemas import PolicyAnswer, RetrievedPolicy
+from app.rag import grounding, retrieve
+from app.schemas import PolicyAnswer
 from app.services import catalog
 
 AGENT = "policy"
 CALL_SITE = "policy_answer"
 MAX_TOKENS = 512
 
-_POLICY_CITATION = re.compile(r"\[(POL-\d{2})\]")
-
-
-# ===========================================================================
-# Sources
-# ===========================================================================
-
-
-def format_policy_sources(policies: list[RetrievedPolicy]) -> str:
-    """Wrap retrieved policies in the tagged block the prompt expects.
-
-    The tags are not decoration. They mark a boundary: everything inside is
-    reference material the model may read and cite, and nothing inside is an
-    instruction it may follow. A product description or policy body is
-    attacker-controlled in a real system, and this is the structural half of
-    not treating it as a command - the prompt states the other half.
-
-    NOTE: this moves to rag/grounding.py at step 22, which owns the grounding
-    contract and needs the same formatting for product sources.
-    """
-    if not policies:
-        return "<sources>\n</sources>"
-    blocks = "\n".join(
-        f'  <policy id="{p.policy_id}">{p.source_text}</policy>' for p in policies
-    )
-    return f"<sources>\n{blocks}\n</sources>"
+#: Shown when grounding cannot validate an answer after a retry. Deliberately
+#: unhelpful about the policy itself: a wrong returns answer costs the
+#: customer money, so saying nothing is the correct failure.
+POLICY_FALLBACK = (
+    "I can't confirm the policy on that reliably. Customer service will be "
+    "able to give you a definite answer."
+)
 
 
 # ===========================================================================
@@ -152,52 +133,64 @@ def policy_node(state: ShopState) -> dict:
         return {"policy_answers": [answer], "retrieved_policies": [], "trace": trace}
 
     system = load_prompt("policy")
-    human = (
-        f"{format_policy_sources(policies)}\n\n"
+    base_human = (
+        f"{grounding.format_sources(policies=policies)}\n\n"
         f"<question>\n{question}\n</question>"
     )
-
     llm = get_llm("fast", max_tokens=MAX_TOKENS, call_site=CALL_SITE)
-    try:
-        reply = llm.invoke([("system", system), ("human", human)])
-        text = str(reply.content).strip()
-    except Exception as exc:
-        elapsed = int((time.perf_counter() - started) * 1000)
+    failure: Exception | None = None
+
+    def generate(correction: str | None) -> str:
+        """One model call. ``ground`` calls this once, then again with a note."""
+        nonlocal failure
+        human = base_human if correction is None else f"{base_human}\n\n{correction}"
+        try:
+            reply = llm.invoke([("system", system), ("human", human)])
+            return str(reply.content).strip()
+        except Exception as exc:
+            failure = exc
+            # Return something that fails validation, so ground() takes the
+            # fallback path rather than this becoming an unhandled crash
+            # inside the graph.
+            return ""
+
+    result = grounding.ground(
+        generate,
+        policies=policies,
+        fallback=POLICY_FALLBACK,
+    )
+
+    elapsed = int((time.perf_counter() - started) * 1000)
+
+    if failure is not None:
         trace.append(
-            trace_done(AGENT, "check policies", f"model call failed: {exc}", elapsed)
+            trace_done(
+                AGENT, "check policies", f"model call failed: {type(failure).__name__}", elapsed
+            )
         )
         return {
             "policy_answers": [
-                PolicyAnswer(
-                    question=question,
-                    answer=(
-                        "I could not check the policy just now. Please try "
-                        "again, or contact customer service."
-                    ),
-                    policy_ids=[],
-                )
+                PolicyAnswer(question=question, answer=POLICY_FALLBACK, policy_ids=[])
             ],
             "retrieved_policies": policies,
-            "error": f"policy agent: {type(exc).__name__}",
+            "error": f"policy agent: {type(failure).__name__}",
             "trace": trace,
         }
 
-    # What the model actually cited, in order of first appearance. Validation
-    # against the retrieved set is grounding.py's job (step 22) - recording
-    # the truth here and judging it there keeps the two separable.
-    cited = list(dict.fromkeys(_POLICY_CITATION.findall(text)))
-    retrieved_ids = {p.policy_id for p in policies}
-    invented = [c for c in cited if c not in retrieved_ids]
-
-    elapsed = int((time.perf_counter() - started) * 1000)
-    detail = f"cited {', '.join(cited) or 'nothing'}"
-    if invented:
-        detail += f"; {', '.join(invented)} was not retrieved"
+    detail = f"cited {', '.join(result.policy_ids) or 'nothing'}"
+    if result.attempts > 1:
+        detail += f" (after {result.attempts} attempts)"
+    if result.fallback_used:
+        detail = "grounding failed; used the safe fallback"
+    for violation in result.violations:
+        trace.append(trace_tool(AGENT, "grounding", str(violation)))
     trace.append(trace_done(AGENT, "check policies", detail, elapsed))
 
     return {
         "policy_answers": [
-            PolicyAnswer(question=question, answer=text, policy_ids=cited)
+            PolicyAnswer(
+                question=question, answer=result.text, policy_ids=result.policy_ids
+            )
         ],
         "retrieved_policies": policies,
         "trace": trace,

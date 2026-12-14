@@ -399,6 +399,20 @@ class PolicyAnswer(BaseModel):
     policy_ids: list[str] = Field(default_factory=list)
 
 
+class Source(BaseModel):
+    """One citation chip under an answer.
+
+    The UI renders these as clickable chips that open the product or policy.
+    Every source here was genuinely retrieved and genuinely cited - that is
+    what makes the chip an audit trail rather than decoration.
+    """
+
+    id: str
+    kind: Literal["product", "policy"]
+    title: str
+    snippet: str = Field(description="First line or so, for the chip tooltip.")
+
+
 class Recommendation(BaseModel):
     """The assembled, validated answer that reaches the user.
 
@@ -409,8 +423,11 @@ class Recommendation(BaseModel):
     text: str
     product_ids: list[str] = Field(default_factory=list)
     policy_ids: list[str] = Field(default_factory=list)
-    sources: list[dict[str, str]] = Field(default_factory=list)
+    sources: list[Source] = Field(default_factory=list)
     relaxation: RelaxationNote | None = None
+    #: True when grounding could not produce a valid answer and the safe
+    #: fallback text was used instead. The UI shows this differently.
+    fallback_used: bool = False
 
 
 # ===========================================================================
