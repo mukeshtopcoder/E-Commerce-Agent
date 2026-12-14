@@ -43,7 +43,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from functools import lru_cache
 from typing import Callable, Sequence
 
 from app.schemas import (
@@ -306,23 +305,33 @@ def _normalise_figure(figure: str) -> str:
         return digits
 
 
-@lru_cache(maxsize=1)
-def _catalogue_prices() -> frozenset[str]:
-    """Every product price, in canonical pence.
+def _cited_product_prices(cited_products: Sequence[str]) -> frozenset[str]:
+    """Canonical pence prices of the products this answer recommends.
 
-    These are never grounded as literals, no matter where they appear. A
-    product's price must reach the shopper through a {{price:P-xxx}}
-    placeholder so that the number comes from products.json at render time.
+    These specifically must never appear as literals. They are the numbers
+    the shopper will act on, so they have to come from products.json at
+    render time through a {{price:P-xxx}} placeholder - otherwise the context
+    can talk the checker out of its own rule, and a findings line reading
+    "ours £89.99" would license the model to write that price in prose.
 
-    Without this the rule is undermined by its own context: a findings block
-    mentioning "ours £89.99" in a market comparison would make the model
-    free to write £89.99 in prose, which is exactly what the placeholder
-    exists to prevent.
+    Scoped to *cited* products rather than the whole catalogue, which was the
+    first attempt. Competitor prices collide with catalogue prices more often
+    than you would guess - in this data a rival sells the Fellside at £89.99,
+    which happens to be the Ridgeline's own price - and a blanket rule
+    rejected a correctly quoted market range as an invented price.
     """
-    return frozenset(str(p.price_pence) for p in catalog.all_products())
+    prices: set[str] = set()
+    for product_id in cited_products:
+        if catalog.product_exists(product_id):
+            prices.add(str(catalog.get_product(product_id).price_pence))
+    return frozenset(prices)
 
 
-def check_literal_prices(text: str, source_texts: Sequence[str]) -> list[Violation]:
+def check_literal_prices(
+    text: str,
+    source_texts: Sequence[str],
+    cited_products: Sequence[str] = (),
+) -> list[Violation]:
     """Flag a currency figure the model wrote rather than read.
 
     A figure is grounded if it appears **anywhere the model was shown** -
@@ -352,15 +361,15 @@ def check_literal_prices(text: str, source_texts: Sequence[str]) -> list[Violati
     # source might equally say "a 4.99 charge".
     grounded |= set(re.findall(r"\d[\d,]*\.\d{2}", haystack))
 
-    catalogue = _catalogue_prices()
+    protected = _cited_product_prices(cited_products)
     violations: list[Violation] = []
     for figure in dict.fromkeys(LITERAL_PRICE.findall(text)):
         value = _normalise_figure(figure)
-        if value in catalogue:
+        if value in protected:
             violations.append(
                 Violation(
                     "literal_price",
-                    f"{figure!r} is a catalogue price written out; use "
+                    f"{figure!r} is the price of a product you recommended; use "
                     "{{price:P-xxx}} so it is rendered from products.json",
                 )
             )
@@ -409,7 +418,7 @@ def validate(
     cited_products, cited_policies = extract_citations(raw_text)
 
     violations: list[Violation] = []
-    violations += check_literal_prices(raw_text, source_texts)
+    violations += check_literal_prices(raw_text, source_texts, cited_products)
     violations += check_citations(
         cited_products, cited_policies, allowed_products, allowed_policies
     )

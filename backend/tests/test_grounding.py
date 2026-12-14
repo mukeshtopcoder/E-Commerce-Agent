@@ -135,6 +135,49 @@ class TestPrices:
         assert not result.ok, reason
         assert any(v.kind == "literal_price" for v in result.violations)
 
+    def test_competitor_price_colliding_with_a_catalogue_price_is_allowed(
+        self, retrieved_products
+    ):
+        """A rival sells the Fellside at £89.99, which is also the Ridgeline's
+        own price. Quoting P-001's market range is correct, and an earlier
+        blanket "no catalogue price anywhere" rule rejected it as invented.
+
+        Three such collisions exist across 120 market entries, so this is not
+        a hypothetical.
+        """
+        from app.services import price_tool
+
+        collisions = {
+            str(p.price_pence) for p in catalog.all_products()
+        } & {
+            str(m.price_pence)
+            for entries in price_tool.load_market_prices().values()
+            for m in entries
+        }
+        assert collisions, "the fixture no longer exercises this case"
+
+        findings = (
+            "<findings>\n"
+            + price_tool.describe(price_tool.check_market_price("P-001"))
+            + "\n</findings>"
+        )
+        result = G.validate(
+            "The Fellside [P-001] at {{price:P-001}} sits inside a "
+            "£89.99 to £102.50 range.",
+            products=retrieved_products, context_texts=[findings],
+        )
+        assert result.ok, result.violations
+
+    def test_cited_products_own_price_is_still_protected(self, retrieved_products):
+        """The narrowing must not weaken the rule where it matters."""
+        findings = "<findings>\nmarket range £89.99 to £99.00\n</findings>"
+        result = G.validate(
+            "[P-002] costs £89.99.", products=retrieved_products,
+            context_texts=[findings],
+        )
+        assert not result.ok
+        assert any("you recommended" in v.detail for v in result.violations)
+
     def test_policy_figure_is_grounded(self, retrieved_products, retrieved_policies):
         """Quoting 4.99 GBP out of POL-05 is reading, not inventing."""
         assert "4.99 GBP" in catalog.get_policy("POL-05").body
