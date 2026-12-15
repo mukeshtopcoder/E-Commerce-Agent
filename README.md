@@ -124,6 +124,40 @@ depend on judgement the stub's keyword routing cannot make, and are expected
 to pass once a real model is configured. They are reported separately from
 failures and never counted as passes.
 
+### Before a demo
+
+```bash
+cd backend
+../.venv/Scripts/python.exe -m app.cli --ping      # which provider is live
+../.venv/Scripts/python.exe -m eval.dryrun         # three timed runs, end to end
+```
+
+`--ping` exists because the cutover is a one-line `.env` change, so it is
+entirely possible to present canned stub answers while believing a real model
+is behind them — nothing in the UI would look different. It prints the active
+provider and makes one real call to prove the credentials work.
+
+`eval.dryrun` drives the published API the way the browser does — search,
+Gate 1, approve, check out, Gate 2, confirm, then read the order back — three
+times, timing every step against a budget and stopping the moment the script
+does not reach the end. It catches what the test suite cannot, because the
+suite calls the graph in-process: a backend that is not running, a proxy that
+is not forwarding, or a gate that opens in a different order than the script
+expects.
+
+Two things it taught us, both now recorded in the file:
+
+- Use `127.0.0.1`, not `localhost`, from a local Python client. Uvicorn binds
+  IPv4 and refuses `::1`; Python's resolver offers `::1` first, so every
+  request waited about two seconds for that to time out before falling back.
+  Browsers, curl and the Vite proxy are unaffected. (Vite binds the opposite
+  family, so the proxy base is `http://localhost:5173/api`.)
+- Each clean run buys a unit, and stock is in memory. Three rehearsals took
+  the demo jacket from four available sizes to two. **Restart the backend
+  before the real demo**, which resets stock — the one time OQ-10 below is
+  convenient. Delete `backend/data/orders.json` too if you would rather the
+  order history started empty.
+
 ### Using a real model
 
 Put an Anthropic API key in `backend/.env`:

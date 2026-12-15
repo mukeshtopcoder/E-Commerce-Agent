@@ -206,8 +206,44 @@ def ask(graph, state_or_message, config) -> ShopState:
     return result
 
 
+def _ping() -> int:
+    """Print the active provider and prove it answers.
+
+    The plan names one demo-day risk this guards: the cutover is a one-line
+    .env change, so it is entirely possible to present canned stub answers
+    while believing a real model is behind them. Nothing in the UI would look
+    different. Run this before a demo - it says which provider is live, and
+    makes one real call to prove the credentials work.
+    """
+    from app import llm
+
+    config = llm.describe()
+    print(f"  provider   {config['provider']}")
+    print(f"  main       {config['model_main']}")
+    print(f"  fast       {config['model_fast']}")
+    print(f"  key        {config['key']}")
+    print(f"  network    {'yes - calls leave this machine' if config['calls_leave_machine'] else 'no - nothing leaves this machine'}")
+
+    started = time.perf_counter()
+    try:
+        reply = llm.ping()
+    except Exception as exc:
+        print(f"\n  FAILED: {type(exc).__name__}: {exc}")
+        return 1
+    elapsed = int((time.perf_counter() - started) * 1000)
+    print(f"  reply      {reply!r} in {elapsed}ms")
+
+    if config["provider"] == "stub":
+        print("\n  This is the STUB. Answers are built from the input, not"
+              " generated.\n  Set LLM_PROVIDER=anthropic in backend/.env for"
+              " a real model.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if "--ping" in argv:
+        return _ping()
     show_trace = "--trace" in argv
     argv = [a for a in argv if not a.startswith("--")]
     one_shot = " ".join(argv).strip() or None
