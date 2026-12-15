@@ -7,17 +7,12 @@ call each other; the orchestrator decides, and this is where that decision
 turns into movement.
 
 ----------------------------------------------------------------------------
-What is wired, and what is not yet
+What is wired
 ----------------------------------------------------------------------------
-Six nodes exist: orchestrator, discovery, comparison, policy, assemble, cart.
-One does not:
+Seven nodes: orchestrator, discovery, comparison, policy, assemble, cart,
+checkout.
 
-* **checkout / Gate 2** (step 39) - the checkout route currently falls
-  through to assemble, so it resolves to an answer rather than an error.
-
-Those routes produce a sensible reply today and the right behaviour later.
-This file is expected to be edited once more; a graph that grows with
-its nodes is not a smell.
+Every node the design calls for now exists, and both gates are wired.
 
 ----------------------------------------------------------------------------
 Why a checkpointer is here before any gate exists
@@ -41,6 +36,7 @@ from app import schemas
 from app.config import settings
 from app.graph.nodes.assemble import assemble_node
 from app.graph.nodes.cart import cart_node
+from app.graph.nodes.checkout import checkout_node
 from app.graph.nodes.comparison import comparison_node
 from app.graph.nodes.discovery import discovery_node
 from app.graph.nodes.orchestrator import orchestrator_node, route_from_state
@@ -52,6 +48,7 @@ ORCHESTRATOR = "orchestrator"
 DISCOVERY = "discovery"
 COMPARISON = "comparison"
 CART = "cart"
+CHECKOUT = "checkout"
 POLICY = "policy"
 ASSEMBLE = "assemble"
 
@@ -64,9 +61,7 @@ ROUTE_ENTRY: dict[str, str] = {
     Route.PRODUCT_QUESTION.value: DISCOVERY,
     Route.POLICY_QUESTION.value: POLICY,
     Route.CART_ACTION.value: CART,
-    # Until step 39 this resolves to an answer rather than an error. The
-    # capability is missing; the graph is not broken.
-    Route.CHECKOUT.value: ASSEMBLE,
+    Route.CHECKOUT.value: CHECKOUT,
     Route.OUT_OF_SCOPE.value: ASSEMBLE,
 }
 
@@ -174,6 +169,7 @@ def build_graph(checkpointer: Any | None = None):
     graph.add_node(POLICY, policy_node)
     graph.add_node(ASSEMBLE, assemble_node)
     graph.add_node(CART, cart_node)
+    graph.add_node(CHECKOUT, checkout_node)
 
     graph.add_edge(START, ORCHESTRATOR)
     graph.add_conditional_edges(ORCHESTRATOR, route_from_state, ROUTE_ENTRY)
@@ -188,6 +184,7 @@ def build_graph(checkpointer: Any | None = None):
         ASSEMBLE, _after_assemble, {CART: CART, END: END}
     )
     graph.add_edge(CART, END)
+    graph.add_edge(CHECKOUT, END)
 
     return graph.compile(checkpointer=checkpointer or make_checkpointer())
 
@@ -225,10 +222,11 @@ def thread_config(thread_id: str) -> dict[str, Any]:
 def describe_graph() -> dict[str, Any]:
     """Shape of the graph, for /api/health and for the trace panel."""
     return {
-        "nodes": [ORCHESTRATOR, DISCOVERY, COMPARISON, POLICY, ASSEMBLE, CART],
+        "nodes": [ORCHESTRATOR, DISCOVERY, COMPARISON, POLICY, ASSEMBLE,
+                  CART, CHECKOUT],
         "routes": dict(ROUTE_ENTRY),
-        "pending_nodes": {"checkout (gate 2)": "step 39"},
-        "gates": {"gate 1": CART},
+        "pending_nodes": {},
+        "gates": {"gate 1": CART, "gate 2": CHECKOUT},
         "checkpointer": "InMemorySaver",
         "max_node_steps": settings.MAX_NODE_STEPS_PER_RUN,
     }

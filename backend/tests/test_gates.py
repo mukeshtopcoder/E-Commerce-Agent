@@ -315,3 +315,201 @@ class TestProposal:
         result = cart_node(state)
         assert result["proposed_cart"] == []
         assert "cart" not in result
+
+
+# ===========================================================================
+# Gate 2: the order approval
+# ===========================================================================
+
+
+@pytest.fixture
+def order_file(tmp_path, monkeypatch):
+    """Write orders somewhere disposable."""
+    from app.services import orders
+
+    monkeypatch.setattr(orders, "_path", lambda: tmp_path / "orders.json")
+    return tmp_path / "orders.json"
+
+
+def _reach_gate_two(graph, thread: str, session: str):
+    """Approve a cart, ask to check out, and stop at the confirmation."""
+    config = thread_config(thread)
+    graph.invoke(initial_state(session, GOAL), config)
+    graph.invoke(Command(resume={"decision": "approve"}), config)
+    graph.invoke({"messages": [("human", "check out")]}, config)
+    snapshot = graph.get_state(config)
+    return config, snapshot, (snapshot.interrupts[0].value if snapshot.interrupts else None)
+
+
+class TestGateTwoOpens:
+    def test_checking_out_stops_before_payment(self, graph, order_file):
+        _, snapshot, payload = _reach_gate_two(graph, "g2-1", "s_g2a")
+        assert snapshot.interrupts
+        assert snapshot.next == ("checkout",)
+        assert payload["gate"] == 2
+        assert payload["action"] == "confirm_order"
+
+    def test_the_card_shows_the_total_and_the_payment_method(self, graph, order_file):
+        _, _, payload = _reach_gate_two(graph, "g2-2", "s_g2b")
+        assert payload["total"].startswith("\u00a3")
+        assert payload["subtotal"].startswith("\u00a3")
+        assert payload["delivery"]["option"] in ("standard", "express")
+        assert payload["payment_method"] == "Visa \u2022\u2022\u2022\u2022 4242"
+        assert payload["simulated"] is True
+        assert payload["can_confirm"] is True
+
+    def test_no_order_exists_before_the_click(self, graph, order_file):
+        from app.services import orders
+
+        _, snapshot, _ = _reach_gate_two(graph, "g2-3", "s_g2c")
+        assert orders.count() == 0
+        assert snapshot.values.get("order") is None
+
+    def test_checkout_without_an_approved_cart_is_refused(self, graph, order_file):
+        """Reaching checkout without Gate 1 means no mandate exists."""
+        config = thread_config("g2-4")
+        graph.invoke(initial_state("s_g2d", "check out"), config)
+        snapshot = graph.get_state(config)
+        assert not snapshot.interrupts, "nothing to confirm"
+
+
+class TestGateTwoDecisions:
+    def test_approving_pays_and_writes_the_order(self, graph, order_file):
+        from app.services import catalog, orders, payment_sim
+
+        catalog.reset_cache()
+        config, _, payload = _reach_gate_two(graph, "g2-5", "s_buy")
+        result = graph.invoke(Command(resume={"decision": "approve"}), config)
+
+        order = result["order"]
+        assert order is not None
+        assert order.payment.status == "captured"
+        assert order.payment.simulated is True
+        assert orders.count() == 1
+        assert orders.get_order(order.order_id).total_pence == order.total_pence
+        # Bought, so the cart is empty and the mandate is spent.
+        assert result["cart"].is_empty
+        assert result.get("purchase_intent") is None
+        assert payment_sim.open_intent_for("s_buy") is None
+        catalog.reset_cache()
+
+    def test_the_order_records_both_approvals(self, graph, order_file):
+        """The audit trail. An order without both is a record of something
+        that bypassed a gate."""
+        config, _, _ = _reach_gate_two(graph, "g2-6", "s_audit")
+        result = graph.invoke(Command(resume={"decision": "approve"}), config)
+        assert set(result["order"].approvals) == {"gate1_at", "gate2_at"}
+
+    def test_stock_is_taken(self, graph, order_file):
+        from app.services import catalog
+
+        catalog.reset_cache()
+        config, _, payload = _reach_gate_two(graph, "g2-7", "s_stock")
+        product_id = payload["lines"][0]["product_id"]
+        size = next(
+            line["size"] for line in payload["lines"] if line["product_id"] == product_id
+        )
+        before = catalog.get_product(product_id).stock_for(size)
+        graph.invoke(Command(resume={"decision": "approve"}), config)
+        assert catalog.get_product(product_id).stock_for(size) == before - 1
+        catalog.reset_cache()
+
+    def test_rejecting_keeps_the_cart(self, graph, order_file):
+        """Wanting to think about it is not wanting to start again."""
+        from app.services import orders, payment_sim
+
+        config, _, _ = _reach_gate_two(graph, "g2-8", "s_think")
+        result = graph.invoke(Command(resume={"decision": "reject"}), config)
+
+        assert result.get("order") is None
+        assert orders.count() == 0
+        assert len(result["cart"].lines) == 1, "the cart survives"
+        assert payment_sim.open_intent_for("s_think") is None, "the mandate does not"
+
+    def test_editing_returns_to_the_cart_without_charging(self, graph, order_file):
+        from app.services import orders, payment_sim
+
+        config, _, _ = _reach_gate_two(graph, "g2-9", "s_edit2")
+        result = graph.invoke(Command(resume={"decision": "edit"}), config)
+
+        assert result.get("order") is None
+        assert orders.count() == 0
+        assert len(result["cart"].lines) == 1
+        assert payment_sim.open_intent_for("s_edit2") is not None, (
+            "the mandate stays open so the shopper can come back"
+        )
+
+    def test_an_unrecognised_decision_does_not_pay(self, graph, order_file):
+        """Fail closed, as at Gate 1."""
+        from app.services import orders
+
+        config, _, _ = _reach_gate_two(graph, "g2-10", "s_odd2")
+        result = graph.invoke(Command(resume={"decision": "go on then"}), config)
+        assert result.get("order") is None
+        assert orders.count() == 0
+
+
+class TestTheLock:
+    """The gate is the user interface; get_token is the lock.
+
+    A bug in the checkout node - a mis-read decision, an edge wired wrong, a
+    refactor that drops the check - still cannot produce a payment.
+    """
+
+    @pytest.mark.parametrize(
+        "approvals",
+        [None, {}, {"gate1": "approve"}, {"gate2": None}],
+    )
+    def test_no_token_without_a_recorded_approval(self, graph, order_file, approvals):
+        from app.services import orders, payment_sim
+
+        config, _, _ = _reach_gate_two(graph, f"lock-{abs(hash(str(approvals)))}", "s_lock")
+        intent = payment_sim.open_intent_for("s_lock")
+        assert intent is not None
+
+        with pytest.raises(payment_sim.PaymentError) as caught:
+            payment_sim.get_token(intent.intent_id, approvals)
+        assert caught.value.code == "not_approved"
+        assert orders.count() == 0
+
+    def test_resuming_does_not_charge_twice(self, graph, order_file):
+        """The node re-executes from the top, and everything above the pause
+        must therefore be pure - here the effects below it are a payment."""
+        from app.services import catalog, orders
+
+        catalog.reset_cache()
+        config, _, _ = _reach_gate_two(graph, "lock-once", "s_once3")
+        graph.invoke(Command(resume={"decision": "approve"}), config)
+        assert orders.count() == 1, "one confirmation produced more than one order"
+        catalog.reset_cache()
+
+
+class TestTheWholeJourney:
+    def test_goal_to_order(self, graph, order_file):
+        """Goal, recommendation, Gate 1, checkout, Gate 2, order."""
+        from app.services import catalog, orders
+
+        catalog.reset_cache()
+        config = thread_config("journey")
+
+        answered = graph.invoke(initial_state("s_journey", GOAL), config)
+        assert answered["recommendation"].product_ids
+        assert graph.get_state(config).interrupts[0].value["gate"] == 1
+
+        approved = graph.invoke(Command(resume={"decision": "approve"}), config)
+        assert len(approved["cart"].lines) == 1
+        assert approved["purchase_intent"] is not None
+
+        graph.invoke({"messages": [("human", "check out")]}, config)
+        assert graph.get_state(config).interrupts[0].value["gate"] == 2
+
+        done = graph.invoke(Command(resume={"decision": "approve"}), config)
+        order = done["order"]
+
+        assert order.payment.status == "captured"
+        assert order.total_pence == approved["cart"].total_pence
+        assert set(order.approvals) == {"gate1_at", "gate2_at"}
+        assert orders.count() == 1
+        # Two gates, two clicks, one order.
+        assert {a.decision for a in done["approvals"].values()} == {"approve"}
+        catalog.reset_cache()
