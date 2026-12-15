@@ -22,9 +22,21 @@ That is not a rounding nuisance - it silently fails the
 ``cart.total <= intent.max_amount`` check that Gate 2 depends on, and the
 cause is invisible in the logs.
 
-So: JSON files keep decimal pounds (readable, matches the design docs), and
-every model converts on the way in and back on the way out. All arithmetic
-in between is integer.
+Which direction a model converts depends on who writes the file:
+
+* **Hand-authored input** - products.json, policies.json, market_prices.json,
+  and DeliveryOption - holds decimal pounds, because a person edits it. These
+  fields use ``Pence``, converting on the way in and back on the way out.
+* **Machine-written records** - cart lines, purchase intents, orders - hold
+  integer pence, with a ``*_display`` field alongside so the file still reads
+  as money. These do not convert.
+
+The split exists because one field cannot do both. A field that turns a
+number into pence cannot tell ``89.99`` (pounds from a file) from ``8999``
+(pence from code), and would quietly make the second one 899900. Orders
+round-trip through disk, so this is not hypothetical - writing pounds and
+reading them back as an int is what broke the first time an order was
+re-read.
 
 ----------------------------------------------------------------------------
 Units by audience
@@ -466,18 +478,28 @@ class CartLine(BaseModel):
     def line_total_pence(self) -> int:
         return self.unit_price_pence * self.qty
 
-    @field_serializer("unit_price_pence")
-    def _ser_price(self, v: int) -> float:
-        return _pence_to_pounds(v)
-
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def line_total_display(self) -> str:
+        """Readable money for the wire. The integer stays the source of truth."""
+        return format_pence(self.line_total_pence)
 
 class DeliveryOption(BaseModel):
     """Delivery choice and fee.
+
+    ``populate_by_name`` is not decoration. The fee field is named
+    ``fee_pence`` and aliased ``fee``, so it serialises under the field name
+    and - without this - could only be *read* under the alias. An order with
+    express delivery round-tripped through disk as free delivery, silently
+    falling back to the default, because nothing rejected the unknown key.
+    The hand-authored models inherit this from StrictModel; this one did not.
 
     Neither design document defined these, but Gate 2 shows a fee and a total,
     so the numbers have to come from somewhere defensible (open question OQ-8).
     The policy wording in POL-04 and POL-05 must mirror whatever is set here.
     """
+
+    model_config = ConfigDict(populate_by_name=True)
 
     option: Literal["standard", "express"] = "standard"
     fee_pence: Pence = Field(alias="fee", default=0)
@@ -552,10 +574,10 @@ class PurchaseIntent(BaseModel):
     expires_at: datetime | None = None
     status: Literal["open", "cancelled", "closed"] = "open"
 
-    @field_serializer("max_amount_pence")
-    def _ser_max(self, v: int) -> float:
-        return _pence_to_pounds(v)
-
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def max_amount_display(self) -> str:
+        return format_pence(self.max_amount_pence)
 
 class Approval(BaseModel):
     """A recorded human decision at a gate.
@@ -590,10 +612,10 @@ class OrderSummary(BaseModel):
     policy_ids: list[str] = Field(default_factory=list)
     within_intent_limit: bool = True
 
-    @field_serializer("subtotal_pence", "total_pence")
-    def _ser_money(self, v: int) -> float:
-        return _pence_to_pounds(v)
-
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def total_display(self) -> str:
+        return format_pence(self.total_pence)
 
 class Order(BaseModel):
     """A completed mock order, appended to orders.json."""
@@ -610,9 +632,13 @@ class Order(BaseModel):
     )
     policies_shown: list[str] = Field(default_factory=list)
 
-    @field_serializer("total_pence")
-    def _ser_total(self, v: int) -> float:
-        return _pence_to_pounds(v)
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def total_display(self) -> str:
+        """So orders.json reads as money to a person opening it, while the
+        integer it round-trips on stays exact."""
+        return format_pence(self.total_pence)
+
 
 
 # ===========================================================================
