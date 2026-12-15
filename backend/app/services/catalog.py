@@ -209,6 +209,31 @@ def stock_for(product_id: str, size: str) -> int:
     return get_product(product_id).stock_for(size)
 
 
+def decrement_stock(product_id: str, size: str, quantity: int) -> int:
+    """Reduce stock after a confirmed order. Returns the units remaining.
+
+    In memory only. ``products.json`` is never rewritten, so a restart
+    restores the original stock while ``orders.json`` keeps the orders - the
+    two disagree, which is acceptable for a POC and is stated in the README
+    rather than quietly tolerated (open question OQ-10).
+
+    Refuses to go negative. If this ever raises, something sold stock it did
+    not have, and the right response is a loud failure rather than a
+    silently impossible inventory.
+    """
+    product = get_product(product_id)
+    available = product.stock_for(size)
+    if quantity < 0:
+        raise ValueError("Cannot decrement by a negative quantity.")
+    if quantity > available:
+        raise CatalogueError(
+            f"Cannot take {quantity} of {product_id} in size {size}: "
+            f"only {available} remain. Something sold stock it did not have."
+        )
+    product.stock[size] = available - quantity
+    return product.stock[size]
+
+
 def policies_for_category(category: str) -> list[Policy]:
     """Policies that apply to a category, product-specific ones first.
 

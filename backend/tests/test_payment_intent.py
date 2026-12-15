@@ -226,15 +226,229 @@ class TestLimitCheck:
 
 
 # ===========================================================================
-# Step 37's half is genuinely absent
+# Authorisation: the narrowest point in the system
 # ===========================================================================
 
 
-def test_the_payment_half_is_not_implemented_yet():
-    """get_token must refuse without a recorded Gate 2 approval, and that
-    gate does not exist yet. A guard written against a condition nothing can
-    produce is a guard nobody has tested."""
-    for name in ("get_token", "process", "confirm"):
-        assert not hasattr(payment_sim, name), f"{name} arrives at step 37"
-    for name in ("enroll", "create_intent", "update_intent", "cancel_intent"):
-        assert hasattr(payment_sim, name)
+APPROVED = {"gate2": None}  # replaced in the fixture below
+
+
+@pytest.fixture
+def approved():
+    from app.schemas import Approval
+
+    return {"gate2": Approval(gate=2, decision="approve")}
+
+
+class TestGetTokenRequiresApproval:
+    """Design rule 1 stops being a prompt instruction here and becomes a
+    precondition. Everything upstream - routing, the approval card, the graph
+    edges - can be wrong or bypassed, and payment still cannot happen without
+    an Approval for gate 2 in graph state."""
+
+    @pytest.mark.parametrize(
+        "approvals, why",
+        [
+            (None, "no approvals at all"),
+            ({}, "an empty approvals dict"),
+            ({"gate1": "approve"}, "only Gate 1"),
+            ({"gate2": None}, "a null Gate 2 record"),
+        ],
+    )
+    def test_refused_without_a_gate2_approval(self, cart, approvals, why):
+        intent = payment_sim.create_intent("s_test", cart)
+        with pytest.raises(payment_sim.PaymentError) as caught:
+            payment_sim.get_token(intent.intent_id, approvals)
+        assert caught.value.code == "not_approved", why
+
+    @pytest.mark.parametrize("decision", ["reject", "edit"])
+    def test_refused_unless_the_decision_was_approve(self, cart, decision):
+        """An edit at Gate 2 means "take me back to the cart", not "charge me"."""
+        from app.schemas import Approval
+
+        intent = payment_sim.create_intent("s_test", cart)
+        with pytest.raises(payment_sim.PaymentError) as caught:
+            payment_sim.get_token(
+                intent.intent_id, {"gate2": Approval(gate=2, decision=decision)}
+            )
+        assert caught.value.code == "not_approved"
+
+    def test_granted_with_an_approval(self, cart, approved):
+        intent = payment_sim.create_intent("s_test", cart)
+        token = payment_sim.get_token(intent.intent_id, approved)
+        assert token == payment_sim.get_card().token_ref
+
+    def test_refused_after_the_mandate_expires(self, cart, approved):
+        from datetime import timedelta
+        from app.services.payment_sim import _intents, _now
+
+        intent = payment_sim.create_intent("s_test", cart)
+        _intents[intent.intent_id] = intent.model_copy(
+            update={"expires_at": _now() - timedelta(minutes=1)}
+        )
+        with pytest.raises(payment_sim.PaymentError) as caught:
+            payment_sim.get_token(intent.intent_id, approved)
+        assert caught.value.code == "intent_expired"
+
+    def test_refused_after_the_mandate_is_cancelled(self, cart, approved):
+        intent = payment_sim.create_intent("s_test", cart)
+        payment_sim.cancel_intent(intent.intent_id)
+        with pytest.raises(payment_sim.PaymentError) as caught:
+            payment_sim.get_token(intent.intent_id, approved)
+        assert caught.value.code == "intent_not_open"
+
+
+# ===========================================================================
+# Processing
+# ===========================================================================
+
+
+class TestProcess:
+    def test_a_matching_cart_is_captured(self, cart, approved):
+        intent = payment_sim.create_intent("s_test", cart)
+        token = payment_sim.get_token(intent.intent_id, approved)
+        payment = payment_sim.process(intent.intent_id, cart, token)
+        assert payment.status == "captured"
+        assert payment.simulated is True
+        assert "no money moved" in payment.message
+
+    def test_the_token_is_masked_in_the_record(self, cart, approved):
+        """The order record keeps a reference, not a credential."""
+        intent = payment_sim.create_intent("s_test", cart)
+        token = payment_sim.get_token(intent.intent_id, approved)
+        payment = payment_sim.process(intent.intent_id, cart, token)
+        assert payment.token_ref != token
+        assert payment.token_ref.endswith("4242")
+        assert "..." in payment.token_ref
+
+    @pytest.mark.parametrize(
+        "token, expected",
+        [(None, "error"), ("", "error"), ("tok_mock_forged", "error")],
+    )
+    def test_a_bad_token_is_an_error_not_a_decline(self, cart, token, expected):
+        """A declined card and a broken integration are different problems."""
+        intent = payment_sim.create_intent("s_test", cart)
+        assert payment_sim.process(intent.intent_id, cart, token).status == expected
+
+    def test_over_the_ceiling_is_declined(self, cart, approved):
+        from app.services import cart_service
+
+        intent = payment_sim.create_intent("s_test", cart)
+        token = payment_sim.get_token(intent.intent_id, approved)
+        bigger = cart_service.update_line(cart, cart.lines[0].line_id, qty=2)
+        payment = payment_sim.process(intent.intent_id, bigger, token)
+        assert payment.status == "declined"
+        assert "approved" in payment.message
+
+    def test_out_of_stock_is_declined(self, cart, approved):
+        """Stock moves between approval and confirmation."""
+        intent = payment_sim.create_intent("s_test", cart)
+        token = payment_sim.get_token(intent.intent_id, approved)
+        stale = cart.model_copy(update={
+            "lines": [cart.lines[0].model_copy(update={"size": "M"})]
+        })
+        payment = payment_sim.process(intent.intent_id, stale, token)
+        assert payment.status == "declined"
+        assert "out of stock" in payment.message
+
+    def test_a_decline_does_not_raise(self, cart, approved):
+        """A declined card is an outcome, not an exception."""
+        from app.services import cart_service
+
+        intent = payment_sim.create_intent("s_test", cart)
+        token = payment_sim.get_token(intent.intent_id, approved)
+        bigger = cart_service.update_line(cart, cart.lines[0].line_id, qty=2)
+        payment_sim.process(intent.intent_id, bigger, token)  # must not raise
+
+
+class TestForcedFailure:
+    """The design's magic value - a total ending in .13 - cannot be reached:
+    every catalogue price ends in .00, .50, .95 or .99 and delivery is .00 or
+    .99. A failure path nobody can trigger has not really been built, so
+    there is a flag that works."""
+
+    def test_the_magic_total_is_unreachable_with_this_catalogue(self):
+        from app.services import catalog
+
+        endings = {p.price_pence % 100 for p in catalog.all_products()}
+        assert payment_sim.DECLINE_SUFFIX not in endings
+        assert endings <= {0, 50, 95, 99}
+
+    @pytest.mark.parametrize("force, status", [("decline", "declined"), ("error", "error")])
+    def test_the_flag_triggers_the_failure(self, cart, approved, monkeypatch, force, status):
+        """Settings is frozen, so the object is replaced rather than poked.
+
+        payment_sim imports it inside the function, so it picks up the
+        swap - and the frozen config stays frozen, which is the point of
+        it being frozen.
+        """
+        import app.config
+
+        monkeypatch.setattr(
+            app.config,
+            "settings",
+            app.config.settings.model_copy(update={"PAYMENT_SIM_FORCE": force}),
+        )
+        intent = payment_sim.create_intent("s_test", cart)
+        token = payment_sim.get_token(intent.intent_id, approved)
+        payment = payment_sim.process(intent.intent_id, cart, token)
+        assert payment.status == status
+        assert "PAYMENT_SIM_FORCE" in payment.message
+
+
+# ===========================================================================
+# Confirming
+# ===========================================================================
+
+
+class TestConfirm:
+    def test_stock_is_taken_and_the_mandate_closed(self, cart, approved):
+        from app.services import catalog
+
+        catalog.reset_cache()
+        before = catalog.get_product("P-002").stock_for("L")
+
+        intent = payment_sim.create_intent("s_test", cart)
+        token = payment_sim.get_token(intent.intent_id, approved)
+        payment = payment_sim.process(intent.intent_id, cart, token)
+        closed = payment_sim.confirm(intent.intent_id, cart, payment)
+
+        assert closed.status == "closed"
+        assert catalog.get_product("P-002").stock_for("L") == before - 1
+        catalog.reset_cache()
+
+    def test_a_closed_mandate_cannot_be_spent_again(self, cart, approved):
+        from app.services import catalog
+
+        catalog.reset_cache()
+        intent = payment_sim.create_intent("s_test", cart)
+        token = payment_sim.get_token(intent.intent_id, approved)
+        payment = payment_sim.process(intent.intent_id, cart, token)
+        payment_sim.confirm(intent.intent_id, cart, payment)
+
+        with pytest.raises(payment_sim.PaymentError) as caught:
+            payment_sim.confirm(intent.intent_id, cart, payment)
+        assert caught.value.code == "intent_not_open"
+
+        with pytest.raises(payment_sim.PaymentError):
+            payment_sim.get_token(intent.intent_id, approved)
+        catalog.reset_cache()
+
+    def test_a_declined_payment_cannot_be_confirmed(self, cart):
+        from app.schemas import Payment
+
+        intent = payment_sim.create_intent("s_test", cart)
+        declined = Payment(intent_id=intent.intent_id, token_ref="x", status="declined")
+        with pytest.raises(payment_sim.PaymentError) as caught:
+            payment_sim.confirm(intent.intent_id, cart, declined)
+        assert caught.value.code == "not_captured"
+
+    def test_stock_cannot_go_negative(self):
+        """If this ever fires, something sold stock it did not have, and a
+        loud failure beats a silently impossible inventory."""
+        from app.services import catalog
+
+        catalog.reset_cache()
+        with pytest.raises(catalog.CatalogueError, match="did not have"):
+            catalog.decrement_stock("P-002", "L", 999)
+        catalog.reset_cache()

@@ -14,14 +14,15 @@ agent changing:
     create_intent   a spending mandate, after Gate 1     implemented
     update_intent   the cart changed                     implemented
     cancel_intent   the shopper said no                  implemented
-    get_token       retrieve credentials, after Gate 2   step 37
-    process         run the mock payment                 step 37
-    confirm         save the order                       step 37
+    get_token       retrieve credentials, after Gate 2   implemented
+    process         run the mock payment                 implemented
+    confirm         close the mandate, take the stock    implemented
 
-The second half is deliberately absent. ``get_token`` must refuse unless the
-Gate 2 approval is recorded in graph state, and that gate does not exist yet
-- writing the guard now would mean writing it against a condition nothing
-can produce, which is how guards end up untested and wrong.
+``get_token`` is the narrowest point in the system. Everything upstream can
+be wrong or bypassed and a payment still cannot happen without an Approval
+object for gate 2 in graph state. That state is passed in rather than read
+from a global, so a caller cannot satisfy the check by arranging for the
+right thing to be true somewhere else.
 
 ----------------------------------------------------------------------------
 What max_amount is, and why
@@ -43,7 +44,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from app.schemas import Cart, EnrolledCard, PurchaseIntent
+from app.schemas import Cart, EnrolledCard, Payment, PurchaseIntent
 
 #: How long a mandate stays spendable. Long enough to read an order summary
 #: and think about it, short enough that an abandoned intent cannot be
@@ -262,6 +263,175 @@ def check_within_limit(intent: PurchaseIntent, cart: Cart) -> list[str]:
             f"{format_pence(intent.max_amount_pence)} that was approved."
         )
     return problems
+
+
+# ===========================================================================
+# Payment
+# ===========================================================================
+
+#: A total ending in these pence is declined. From the design - but note it
+#: is currently unreachable: every catalogue price ends in .00, .50, .95 or
+#: .99 and delivery is .00 or .99, so no sum of them lands on .13. Kept
+#: because it costs nothing and becomes live if prices change.
+#:
+#: ``PAYMENT_SIM_FORCE`` is the trigger that actually works. A failure path
+#: that cannot be demonstrated has not really been built.
+DECLINE_SUFFIX = 13
+
+
+def get_token(intent_id: str, approvals: dict[str, Any] | None) -> str:
+    """Retrieve payment credentials. **Requires a recorded Gate 2 approval.**
+
+    This is the narrowest point in the whole system, and the place where
+    design rule 1 stops being a prompt instruction and becomes a precondition
+    in code. Everything upstream - routing, the approval card, the graph
+    edges - can be wrong or bypassed, and a payment still cannot happen
+    without an Approval object for gate 2 sitting in graph state.
+
+    ``approvals`` is that state, passed in rather than read from a global, so
+    a caller cannot satisfy this by arranging for the right thing to be true
+    somewhere else.
+    """
+    intent = get_intent(intent_id)
+
+    record = (approvals or {}).get("gate2")
+    decision = getattr(record, "decision", None) if record is not None else None
+    if decision != "approve":
+        raise PaymentError(
+            "No Gate 2 approval is recorded for this session, so payment "
+            "credentials cannot be retrieved.",
+            code="not_approved",
+        )
+
+    if intent.status != "open":
+        raise PaymentError(
+            f"Purchase intent {intent_id} is {intent.status}.",
+            code="intent_not_open",
+        )
+    if is_expired(intent):
+        raise PaymentError(
+            "The approval expired before payment. The shopper must approve again.",
+            code="intent_expired",
+        )
+
+    return get_card().token_ref
+
+
+def process(intent_id: str, cart: Cart, token_ref: str | None) -> Payment:
+    """Run the mock merchant checks and return the outcome.
+
+    Never raises for a business decline - a declined card is an outcome, not
+    an error, and the difference matters to the caller. It does raise if the
+    intent itself is unknown, because that is a programming fault.
+
+    Checks, in order:
+      1. a token was supplied
+      2. the total is within the approved ceiling
+      3. every line is still in stock
+      4. the demo decline value
+    """
+    intent = get_intent(intent_id)
+
+    if not token_ref:
+        return Payment(
+            intent_id=intent_id,
+            token_ref="(none)",
+            status="error",
+            message="No payment token was supplied.",
+        )
+    if token_ref != get_card().token_ref:
+        return Payment(
+            intent_id=intent_id,
+            token_ref=token_ref,
+            status="error",
+            message="The payment token is not recognised.",
+        )
+
+    masked = f"{token_ref[:13]}...{get_card().last4}"
+
+    from app.config import settings
+
+    if settings.PAYMENT_SIM_FORCE == "decline":
+        return Payment(
+            intent_id=intent_id, token_ref=masked, status="declined",
+            message="The card was declined. (Forced by PAYMENT_SIM_FORCE.)",
+        )
+    if settings.PAYMENT_SIM_FORCE == "error":
+        return Payment(
+            intent_id=intent_id, token_ref=masked, status="error",
+            message="The payment provider could not be reached. "
+                    "(Forced by PAYMENT_SIM_FORCE.)",
+        )
+
+    limit_problems = check_within_limit(intent, cart)
+    if limit_problems:
+        return Payment(
+            intent_id=intent_id,
+            token_ref=masked,
+            status="declined",
+            message=limit_problems[0],
+        )
+
+    from app.services import cart_service
+
+    stock_problems = cart_service.check_availability(cart)
+    if stock_problems:
+        return Payment(
+            intent_id=intent_id,
+            token_ref=masked,
+            status="declined",
+            message=stock_problems[0],
+        )
+
+    if cart.total_pence % 100 == DECLINE_SUFFIX:
+        from app.schemas import format_pence
+
+        return Payment(
+            intent_id=intent_id,
+            token_ref=masked,
+            status="declined",
+            message=(
+                f"The card was declined for {format_pence(cart.total_pence)}. "
+                "Try another card."
+            ),
+        )
+
+    return Payment(
+        intent_id=intent_id,
+        token_ref=masked,
+        status="captured",
+        message="Simulated payment - no money moved.",
+    )
+
+
+def confirm(intent_id: str, cart: Cart, payment: Payment) -> PurchaseIntent:
+    """Close the mandate and take the stock. Only for a captured payment.
+
+    Writing the order is ``services/orders.py``'s job; this closes the
+    payment side so a mandate cannot be spent twice.
+    """
+    if payment.status != "captured":
+        raise PaymentError(
+            f"Cannot confirm a payment that was {payment.status}.",
+            code="not_captured",
+        )
+
+    intent = get_intent(intent_id)
+    if intent.status != "open":
+        raise PaymentError(
+            f"Purchase intent {intent_id} is {intent.status} and cannot be "
+            "confirmed again.",
+            code="intent_not_open",
+        )
+
+    from app.services import catalog
+
+    for line in cart.lines:
+        catalog.decrement_stock(line.product_id, line.size, line.qty)
+
+    closed = intent.model_copy(update={"status": "closed"})
+    _intents[intent_id] = closed
+    return closed
 
 
 def describe(intent: PurchaseIntent) -> str:

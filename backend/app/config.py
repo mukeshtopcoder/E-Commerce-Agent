@@ -81,6 +81,17 @@ class Settings(BaseSettings):
     MAX_TOOL_CALLS_PER_NODE: int = Field(default=4, ge=1, le=10)
     MAX_NODE_STEPS_PER_RUN: int = Field(default=12, ge=1, le=50)
 
+    # --- Demo controls -----------------------------------------------------
+
+    #: Force the simulated payment to fail, so the failure path can be shown
+    #: on demand. Empty means normal operation.
+    #:
+    #: The design specifies a magic value - a total ending in .13 - but every
+    #: catalogue price ends in .00, .50, .95 or .99 and delivery is .00 or
+    #: .99, so no cart can reach it. A demo failure nobody can trigger is not
+    #: a demo failure.
+    PAYMENT_SIM_FORCE: Literal["", "decline", "error"] = ""
+
     # --- Observability -----------------------------------------------------
 
     LOG_LLM_CALLS: bool = True
