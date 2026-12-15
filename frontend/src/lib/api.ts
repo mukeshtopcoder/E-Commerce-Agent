@@ -6,7 +6,14 @@
  * /api), which keeps the session cookie working without any CORS dance.
  */
 
-import type { ChatResponse, MarketCheck, Order, Policy, Product } from "./types";
+import type {
+  ChatResponse,
+  EvalRun,
+  MarketCheck,
+  Order,
+  Policy,
+  Product,
+} from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -110,4 +117,8 @@ export const getOrder = (id: string) => request<Order>(`/orders/${id}`);
 // --- meta ------------------------------------------------------------------
 
 export const getHealth = () => request<Record<string, unknown>>("/health");
-export const getEval = () => request<Record<string, unknown>>("/eval");
+/** 404 until `python -m eval.run` has written a results file. */
+export const getEval = (run?: string) =>
+  request<EvalRun>(`/eval${run ? `?run=${encodeURIComponent(run)}` : ""}`);
+
+export const listEvalRuns = () => request<string[]>("/eval/runs");

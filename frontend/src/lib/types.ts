@@ -203,6 +203,78 @@ export interface Order {
   policies_shown: string[];
 }
 
+/**
+ * One evaluation run, as `python -m eval.run` wrote it.
+ *
+ * `usd` is null when any case used a model with no price in the table - a
+ * total that silently dropped one would look exactly like a correct one. And
+ * `cost_estimated` is true on a stub run, where tokens are counted from
+ * characters; the page must say so wherever it shows the money.
+ */
+export interface EvalCheck {
+  check: string;
+  ok: boolean;
+  detail: string | null;
+}
+
+export interface EvalJudgement {
+  supported?: boolean;
+  invented?: string[];
+  cited_ids_all_supplied?: boolean;
+  reason?: string;
+  error?: string;
+}
+
+export interface EvalUsage {
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  usd: number | null;
+  estimated: boolean;
+}
+
+export interface EvalResult {
+  id: string;
+  group: string;
+  query: string;
+  passed: boolean;
+  checks: EvalCheck[];
+  elapsed_ms: number;
+  usage?: EvalUsage;
+  judge?: EvalJudgement | null;
+  route: string | null;
+  products: string[];
+  policies: string[];
+  answer: string | null;
+  error: string | null;
+  requires_real_model?: string | null;
+}
+
+export interface EvalSummary {
+  cases: number;
+  cases_passed: number;
+  stub_limited: number;
+  stub_limited_failing: number;
+  checks: number;
+  checks_passed: number;
+  by_group: Record<string, { passed: number; total: number }>;
+  p50_ms: number;
+  p90_ms: number;
+  max_ms: number;
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  usd: number | null;
+  cost_estimated: boolean;
+  judged: number;
+  judged_grounded: number;
+}
+
+export interface EvalRun {
+  summary: EvalSummary;
+  results: EvalResult[];
+}
+
 export const isGateOne = (gate: PendingGate | null): gate is GateOne =>
   gate?.gate === 1;
 

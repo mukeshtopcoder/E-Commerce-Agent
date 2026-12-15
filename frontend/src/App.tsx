@@ -22,6 +22,7 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-r
 import ChatPage from "./pages/ChatPage";
 import CheckoutPage from "./pages/CheckoutPage";
 import ConfirmationPage from "./pages/ConfirmationPage";
+import EvalPage from "./pages/EvalPage";
 import OrdersPage from "./pages/OrdersPage";
 import { useAssistant } from "./stores/assistant";
 import { isGateTwo } from "./lib/types";
@@ -57,6 +58,7 @@ function Header() {
         <nav className="flex items-center gap-6">
           <NavLink to="/">Assistant</NavLink>
           <NavLink to="/orders">Orders</NavLink>
+          <NavLink to="/eval">Evaluation</NavLink>
         </nav>
         <div className="ml-auto flex items-center gap-4">
           {count > 0 && (
@@ -146,6 +148,7 @@ export default function App() {
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/orders" element={<OrdersPage />} />
           <Route path="/orders/:orderId" element={<ConfirmationPage />} />
+          <Route path="/eval" element={<EvalPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
