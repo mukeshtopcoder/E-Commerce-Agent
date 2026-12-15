@@ -117,7 +117,11 @@ def build_findings(state: ShopState) -> str:
             f"{format_pence(market.max_pence or 0)} - {market.label}"
         )
 
-    if not candidates and route in (Route.FIND_AND_RECOMMEND, Route.REFINE):
+    if state.get("off_catalogue"):
+        # Different from "nothing matched your filters": we do not stock this
+        # kind of thing at all, and saying so is the honest answer.
+        lines.append("not_stocked: we do not sell anything of this kind")
+    elif not candidates and route in (Route.FIND_AND_RECOMMEND, Route.REFINE):
         lines.append("no_products_matched: true")
 
     return "<findings>\n" + "\n".join(lines) + "\n</findings>"

@@ -164,11 +164,34 @@ def _human_payload(messages: list[BaseMessage]) -> str:
     return _prompt_text(messages)
 
 
+#: Ids come from the tag attributes - the records actually supplied - not
+#: from the prose inside them.
+_SUPPLIED_PRODUCT = re.compile(r'<product\s+id="(P-\d{3})"', re.I)
+_SUPPLIED_POLICY = re.compile(r'<policy\s+id="(POL-\d{2})"', re.I)
+
+
 def _retrieved_ids(text: str) -> tuple[list[str], list[str]]:
+    """Which records were supplied, read from the tags that supplied them.
+
+    Scanning the block's free text instead picks up cross-references written
+    inside the records. POL-02's body says "handled as a return under POL-01"
+    and "for hygiene reasons under POL-03", so a block containing three
+    policies yielded five ids - and the stub then cited POL-01, which it had
+    never been shown, and grounding correctly rejected the whole answer.
+
+    Product descriptions can reference other products the same way.
+    """
     block = _sources_block(text)
-    products = list(dict.fromkeys(_PRODUCT_ID.findall(block)))
-    policies = list(dict.fromkeys(_POLICY_ID.findall(block)))
-    return products, policies
+    products = list(dict.fromkeys(_SUPPLIED_PRODUCT.findall(block)))
+    policies = list(dict.fromkeys(_SUPPLIED_POLICY.findall(block)))
+    if products or policies:
+        return products, policies
+    # No tagged sources at all (a bare prompt in a test): fall back to a
+    # free-text scan rather than returning nothing.
+    return (
+        list(dict.fromkeys(_PRODUCT_ID.findall(block))),
+        list(dict.fromkeys(_POLICY_ID.findall(block))),
+    )
 
 
 # ===========================================================================
@@ -481,6 +504,14 @@ def _compose_answer(prompt: str, call_site: str = "") -> str:
         return (
             "That is outside what I can help with - I'm here for the outdoor "
             "kit. Anything you are shopping for?"
+        )
+
+    # The shopper asked for something the shop does not stock. Offering the
+    # nearest policy - or the nearest product - reads as not having listened.
+    if "not_stocked:" in prompt:
+        return (
+            "We don't stock anything like that, I'm afraid - the range here "
+            "is outdoor clothing, footwear and walking gear."
         )
 
     # A policy question supplies policies and no products. Answering it with

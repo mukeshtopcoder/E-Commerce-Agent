@@ -114,6 +114,7 @@ def discovery_node(state: ShopState) -> dict:
             "candidates": found,
             "relaxation": None,
             "near_misses": [],
+            "off_catalogue": False,
             "trace": [
                 trace_start(AGENT, "look up product"),
                 trace_tool(AGENT, "get_product", f"ids: {', '.join(referenced)}"),
@@ -147,7 +148,9 @@ def discovery_node(state: ShopState) -> dict:
             )
         )
 
-    if result.is_empty:
+    if result.off_catalogue:
+        detail = "nothing of that kind is in the catalogue"
+    elif result.is_empty:
         closest = result.near_misses[0] if result.near_misses else None
         detail = (
             f"nothing matched; closest was {closest.product_id} ({closest.reason})"
@@ -166,5 +169,6 @@ def discovery_node(state: ShopState) -> dict:
         "candidates": result.results,
         "relaxation": result.relaxation,
         "near_misses": result.near_misses,
+        "off_catalogue": result.off_catalogue,
         "trace": trace,
     }

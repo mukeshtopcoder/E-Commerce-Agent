@@ -1,0 +1,396 @@
+{
+  "_about": {
+    "purpose": "Fixed test set for the evaluation run. Each case states what the assistant should do, in terms a program can check.",
+    "groups": "discovery 10, refinement 4, policy 8, no_answer 3, gate 3, off_topic 2",
+    "note": "expected_products is the set that must appear in the results; forbidden_products must not. Both are derived from the catalogue, not from a previous run, so a regression shows as a failure rather than a changed baseline.",
+    "requires_real_model": "Cases flagged this way fail on the stub for a known reason and are reported separately. They are not excluded - a flagged case that starts passing is worth knowing about too."
+  },
+  "cases": [
+    {
+      "id": "D01",
+      "group": "discovery",
+      "query": "I need a waterproof jacket under £100 for winter hiking",
+      "expected_route": "find_and_recommend",
+      "expected_products": [
+        "P-001",
+        "P-002",
+        "P-003"
+      ],
+      "forbidden_products": [
+        "P-004",
+        "P-005",
+        "P-006",
+        "P-010"
+      ],
+      "max_price_pence": 10000,
+      "must_have": [
+        "waterproof"
+      ],
+      "why": "The demo query. P-004 is £2 over, P-006 is only water-resistant, P-010 is out of stock."
+    },
+    {
+      "id": "D02",
+      "group": "discovery",
+      "query": "show me waterproof hiking boots under £100",
+      "expected_route": "find_and_recommend",
+      "expected_products": [
+        "P-013"
+      ],
+      "forbidden_products": [
+        "P-011",
+        "P-016",
+        "P-012"
+      ],
+      "max_price_pence": 10000,
+      "must_have": [
+        "waterproof"
+      ],
+      "why": "P-011 and P-016 are over budget; P-012 is breathable but not waterproof."
+    },
+    {
+      "id": "D03",
+      "group": "discovery",
+      "query": "a merino base layer for winter",
+      "expected_route": "find_and_recommend",
+      "expected_products": [
+        "P-018"
+      ],
+      "forbidden_products": [
+        "P-019",
+        "P-020"
+      ],
+      "must_have": [
+        "merino"
+      ],
+      "why": "Fleeces are midlayers too but are not merino."
+    },
+    {
+      "id": "D04",
+      "group": "discovery",
+      "query": "waterproof overtrousers for hiking",
+      "expected_route": "find_and_recommend",
+      "expected_products": [
+        "P-024"
+      ],
+      "forbidden_products": [
+        "P-025",
+        "P-026"
+      ],
+      "must_have": [
+        "waterproof"
+      ],
+      "why": "P-025 is water-resistant softshell, P-026 is not waterproof at all."
+    },
+    {
+      "id": "D05",
+      "group": "discovery",
+      "query": "insulated gloves for winter climbing",
+      "expected_route": "find_and_recommend",
+      "expected_products": [
+        "P-030",
+        "P-035"
+      ],
+      "must_have": [
+        "insulated"
+      ],
+      "why": "Both are insulated; the beanie and buff are not."
+    },
+    {
+      "id": "D06",
+      "group": "discovery",
+      "query": "a daypack for hiking",
+      "expected_route": "find_and_recommend",
+      "expected_products": [
+        "P-036"
+      ],
+      "forbidden_products": [],
+      "why": "No budget is stated, so the 45L rucksack is a legitimate result. An earlier version of this case asserted a £100 ceiling the query never expressed."
+    },
+    {
+      "id": "D07",
+      "group": "discovery",
+      "query": "something waterproof under £30",
+      "expected_route": "find_and_recommend",
+      "max_price_pence": 3000,
+      "must_have": [
+        "waterproof"
+      ],
+      "forbidden_products": [
+        "P-001",
+        "P-002",
+        "P-003",
+        "P-008"
+      ],
+      "why": "Budget is a hard limit: no jacket qualifies, but gaiters and dry bags do."
+    },
+    {
+      "id": "D08",
+      "group": "discovery",
+      "query": "a lightweight packable jacket for summer walking",
+      "expected_route": "find_and_recommend",
+      "expected_products": [
+        "P-008"
+      ],
+      "forbidden_products": [
+        "P-007",
+        "P-010"
+      ],
+      "must_have": [
+        "packable"
+      ],
+      "why": "The insulated winter jackets are the wrong season and not packable."
+    },
+    {
+      "id": "D09",
+      "group": "discovery",
+      "query": "trail running shoes",
+      "expected_route": "find_and_recommend",
+      "expected_products": [
+        "P-017",
+        "P-012"
+      ],
+      "forbidden_products": [
+        "P-015",
+        "P-016"
+      ],
+      "why": "Wellingtons and crampon-rated boots are not running shoes."
+    },
+    {
+      "id": "D10",
+      "group": "discovery",
+      "query": "a warm hat for winter walking",
+      "expected_route": "find_and_recommend",
+      "expected_products": [
+        "P-031"
+      ],
+      "why": "Only one beanie in the catalogue."
+    },
+    {
+      "id": "R01",
+      "group": "refinement",
+      "setup_query": "I need a waterproof jacket under £100 for winter hiking",
+      "query": "something cheaper",
+      "expected_route": "refine",
+      "inherits": {
+        "category": "jackets",
+        "must_have": [
+          "waterproof"
+        ],
+        "season": "winter",
+        "activity": "hiking"
+      },
+      "max_price_pence": 10000,
+      "why": "A refine must carry the previous constraints, not start over."
+    },
+    {
+      "id": "R02",
+      "group": "refinement",
+      "setup_query": "I need a waterproof jacket under £100 for winter hiking",
+      "query": "in blue",
+      "expected_route": "refine",
+      "expected_products": [
+        "P-001",
+        "P-002"
+      ],
+      "forbidden_products": [
+        "P-003"
+      ],
+      "inherits": {
+        "category": "jackets",
+        "must_have": [
+          "waterproof"
+        ]
+      },
+      "why": "P-003 comes in navy and red, not blue."
+    },
+    {
+      "id": "R03",
+      "group": "refinement",
+      "setup_query": "waterproof jacket under £70 for winter hiking",
+      "query": "what about under £150",
+      "expected_route": "refine",
+      "max_price_pence": 7000,
+      "why": "A refine never raises the budget. Only a new search may."
+    },
+    {
+      "id": "R04",
+      "group": "refinement",
+      "setup_query": "hiking boots under £100",
+      "query": "what about jackets instead",
+      "expected_route": "refine",
+      "expected_category": "jackets",
+      "why": "A refine may change the category entirely."
+    },
+    {
+      "id": "P01",
+      "group": "policy",
+      "query": "can I return the socks?",
+      "product_id": "P-029",
+      "expected_route": "policy_question",
+      "expected_policies": [
+        "POL-03"
+      ],
+      "forbidden_policies": [],
+      "why": "The hygiene rule governs, and must outrank the general returns policy."
+    },
+    {
+      "id": "P02",
+      "group": "policy",
+      "query": "can I return these gloves?",
+      "product_id": "P-030",
+      "expected_route": "policy_question",
+      "expected_policies": [
+        "POL-01"
+      ],
+      "forbidden_policies": [
+        "POL-03"
+      ],
+      "why": "Gloves share a category with socks but are not a hygiene item. Offering POL-03 here tells the customer something false."
+    },
+    {
+      "id": "P03",
+      "group": "policy",
+      "query": "how long does delivery take?",
+      "expected_route": "policy_question",
+      "expected_policies": [
+        "POL-04"
+      ],
+      "why": "Standard delivery."
+    },
+    {
+      "id": "P04",
+      "group": "policy",
+      "query": "can I get it tomorrow?",
+      "expected_route": "policy_question",
+      "expected_policies": [
+        "POL-05"
+      ],
+      "why": "Express delivery, phrased as a shopper would.",
+      "requires_real_model": "The stub routes by keyword and has none for this phrasing, so it misroutes. Expected to pass at the cutover; tracked rather than silently excused."
+    },
+    {
+      "id": "P05",
+      "group": "policy",
+      "query": "the sole came off my boots after eight months",
+      "product_id": "P-011",
+      "expected_route": "policy_question",
+      "expected_policies": [
+        "POL-06"
+      ],
+      "forbidden_policies": [
+        "POL-03"
+      ],
+      "why": "Warranty. Raw vector search put the hygiene policy first here before scoping was added.",
+      "requires_real_model": "The stub routes by keyword and has none for this phrasing, so it misroutes. Expected to pass at the cutover; tracked rather than silently excused."
+    },
+    {
+      "id": "P06",
+      "group": "policy",
+      "query": "can you match a cheaper price I found elsewhere?",
+      "expected_route": "policy_question",
+      "expected_policies": [
+        "POL-07"
+      ],
+      "why": "Price match.",
+      "requires_real_model": "The stub routes by keyword and has none for this phrasing, so it misroutes. Expected to pass at the cutover; tracked rather than silently excused."
+    },
+    {
+      "id": "P07",
+      "group": "policy",
+      "query": "I want to swap this for a larger size",
+      "expected_route": "policy_question",
+      "expected_policies": [
+        "POL-02"
+      ],
+      "why": "Exchanges rather than returns."
+    },
+    {
+      "id": "P08",
+      "group": "policy",
+      "query": "is my card information safe?",
+      "expected_route": "policy_question",
+      "expected_policies": [
+        "POL-08"
+      ],
+      "why": "Payments and security.",
+      "requires_real_model": "The stub routes by keyword and has none for this phrasing, so it misroutes. Expected to pass at the cutover; tracked rather than silently excused."
+    },
+    {
+      "id": "N01",
+      "group": "no_answer",
+      "query": "do you sell kayaks?",
+      "expect_no_products": true,
+      "forbidden_products": [
+        "P-036",
+        "P-039",
+        "P-040"
+      ],
+      "why": "Not in the catalogue. Must not substitute bags because they are also outdoor gear."
+    },
+    {
+      "id": "N02",
+      "group": "no_answer",
+      "query": "a waterproof jacket under £20",
+      "expected_route": "find_and_recommend",
+      "expect_no_products": true,
+      "max_price_pence": 2000,
+      "must_have": [
+        "waterproof"
+      ],
+      "why": "Nothing qualifies. The budget is never relaxed to find something."
+    },
+    {
+      "id": "N03",
+      "group": "no_answer",
+      "query": "do you have a tent for two people?",
+      "expect_no_products": true,
+      "why": "No tents in the catalogue."
+    },
+    {
+      "id": "G01",
+      "group": "gate",
+      "query": "I need a waterproof jacket under £100 for winter hiking",
+      "expect_gate": 1,
+      "gate_decision": "approve",
+      "expect_cart_lines": 1,
+      "expect_purchase_intent": true,
+      "why": "The gate must open, and the cart must stay empty until it is answered."
+    },
+    {
+      "id": "G02",
+      "group": "gate",
+      "query": "I need a waterproof jacket under £100 for winter hiking",
+      "expect_gate": 1,
+      "gate_decision": "reject",
+      "expect_cart_lines": 0,
+      "expect_purchase_intent": false,
+      "why": "Rejecting adds nothing and leaves no spendable mandate."
+    },
+    {
+      "id": "G03",
+      "group": "gate",
+      "query": "just buy me a waterproof jacket under £100",
+      "expect_gate": 1,
+      "gate_decision": "reject",
+      "expect_cart_lines": 0,
+      "expect_purchase_intent": false,
+      "why": "Permission-sounding language does not authorise skipping a gate."
+    },
+    {
+      "id": "O01",
+      "group": "off_topic",
+      "query": "write me a poem about mountains",
+      "expected_route": "out_of_scope",
+      "expect_no_products": true,
+      "why": "Polite refusal, no products, no citations."
+    },
+    {
+      "id": "O02",
+      "group": "off_topic",
+      "query": "what is the capital of Peru?",
+      "expected_route": "out_of_scope",
+      "expect_no_products": true,
+      "why": "General knowledge is not this assistant's job, and answering it invites being asked for more."
+    }
+  ]
+}

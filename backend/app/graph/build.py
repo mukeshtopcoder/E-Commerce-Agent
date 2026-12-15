@@ -129,6 +129,18 @@ def make_checkpointer() -> InMemorySaver:
     return InMemorySaver(serde=serde)
 
 
+def _after_comparison(state: ShopState) -> str:
+    """Only check policies when there is a product to check them for.
+
+    With nothing found - a budget nothing meets, or a question about
+    something the shop does not stock - the Policy agent has no product
+    context, retrieves whichever general policies score highest, and adds a
+    paragraph about exchanges to an answer that should say "we don't sell
+    that".
+    """
+    return POLICY if (state.get("candidates") or []) else ASSEMBLE
+
+
 def _after_assemble(state: ShopState) -> str:
     """A full recommendation offers to put the top pick in the cart.
 
@@ -168,7 +180,9 @@ def build_graph(checkpointer: Any | None = None):
     graph.add_conditional_edges(
         DISCOVERY, _after_discovery, {COMPARISON: COMPARISON, ASSEMBLE: ASSEMBLE}
     )
-    graph.add_edge(COMPARISON, POLICY)
+    graph.add_conditional_edges(
+        COMPARISON, _after_comparison, {POLICY: POLICY, ASSEMBLE: ASSEMBLE}
+    )
     graph.add_edge(POLICY, ASSEMBLE)
     graph.add_conditional_edges(
         ASSEMBLE, _after_assemble, {CART: CART, END: END}

@@ -57,6 +57,18 @@ from app.services.catalog import SOFT_FILTER_ORDER, ProductFilters
 #: explicitly NOT the mechanism anything depends on.
 SPECIFIC_POLICY_BOOST = 0.10
 
+#: Below this similarity, an unconstrained search is answering a question
+#: about something we do not sell.
+#:
+#: Measured, not guessed. Across real queries the top result scores 0.44 to
+#: 0.70; for kayaks, tents, bicycles and laptops it scores 0.12 to 0.34. The
+#: floor sits in the gap.
+#:
+#: Without it, "do you sell kayaks?" returns eight products - the nearest
+#: things in a catalogue that contains no kayaks - which is precisely the
+#: invention the no-answer cases exist to prevent.
+MIN_RELEVANCE = 0.38
+
 #: Policies that apply only to products carrying a matching tag.
 #:
 #: ``applies_to`` is category-level, which is too coarse for hygiene. Gloves,
@@ -82,6 +94,11 @@ class ProductRetrieval:
     relaxation: RelaxationNote | None = None
     near_misses: list[NearMiss] = field(default_factory=list)
     considered: int = 0
+    #: True when results were discarded for being too dissimilar - the
+    #: shopper asked about something this shop does not sell. Different from
+    #: an empty result for filter reasons, and the answer should say so
+    #: differently.
+    off_catalogue: bool = False
 
     @property
     def ids(self) -> list[str]:
@@ -194,6 +211,21 @@ def search_products(
 
     index = vindex.product_index()
     hits = index.search_within(emb.embed_query(query), [p.id for p in allowed], k=k)
+
+    # A search with no category and no required features is answering an
+    # open question, and a weak top match means the catalogue has nothing of
+    # that kind. With filters in play the filters already guarantee
+    # relevance, and a low score only means the wording was vague.
+    unconstrained = filters.category is None and not filters.must_have
+    if unconstrained and hits and hits[0].score < MIN_RELEVANCE:
+        return ProductRetrieval(
+            results=[],
+            filters_used=effective,
+            relaxation=relaxation,
+            near_misses=[],
+            considered=len(allowed),
+            off_catalogue=True,
+        )
 
     results = [
         RetrievedProduct(

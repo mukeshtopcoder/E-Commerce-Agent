@@ -106,6 +106,10 @@ class ShopState(TypedDict, total=False):
     #: Products that failed exactly one constraint, so a dead end can still
     #: say something true.
     near_misses: list[NearMiss]
+    #: True when the shopper asked about something this shop does not sell,
+    #: as opposed to something it sells but cannot match. "We don't stock
+    #: kayaks" and "nothing under £20 is waterproof" are different answers.
+    off_catalogue: bool
 
     # --- agent outputs ----------------------------------------------------
     comparison: Comparison | None
@@ -151,6 +155,7 @@ def initial_state(session_id: str, message: str | None = None) -> ShopState:
         "retrieved_policies": [],
         "relaxation": None,
         "near_misses": [],
+        "off_catalogue": False,
         "comparison": None,
         "market_check": None,
         "policy_answers": [],
@@ -187,6 +192,7 @@ def turn_reset() -> dict[str, Any]:
         "retrieved_policies": [],
         "relaxation": None,
         "near_misses": [],
+        "off_catalogue": False,
         "comparison": None,
         "market_check": None,
         "policy_answers": [],
