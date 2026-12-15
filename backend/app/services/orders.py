@@ -207,7 +207,11 @@ def save_order(
         policies_shown=policies_shown or [],
     )
 
-    _write_atomically([o.model_dump(mode="json") for o in [*existing, order]])
+    # by_alias so the delivery fee lands under "fee". Dumped under the
+    # field name the key reads "fee_pence" while holding pounds.
+    _write_atomically(
+        [o.model_dump(mode="json", by_alias=True) for o in [*existing, order]]
+    )
     return order
 
 

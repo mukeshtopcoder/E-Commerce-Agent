@@ -22,12 +22,16 @@ from app.graph.build import ROUTE_ENTRY, build_graph, thread_config
 from app.graph.nodes.assemble import _effective_filters, build_findings
 from app.graph.nodes.discovery import build_query, discovery_node
 from app.graph.nodes.orchestrator import orchestrator_node
+from langgraph.types import Command
+
 from app.graph.state import initial_state, turn_reset
 from app.llm_stub import StubBehaviour, behaving_as
 from app.schemas import Cart, CartLine, Intent, RetrievedProduct, Route
 from app.services import catalog
 
 pytestmark = pytest.mark.slow
+
+GOAL = "I need a waterproof jacket under \u00a3100 for winter hiking"
 
 
 @pytest.fixture(scope="module")
@@ -87,6 +91,50 @@ class TestRouting:
 
         asked = _turn(graph, "is P-007 breathable?", "pol-2")
         assert "policy" not in {e.agent for e in asked["trace"]}
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "check out with express delivery",
+            "place my order with next day delivery",
+            "confirm my order",
+        ],
+    )
+    def test_an_instruction_to_buy_beats_a_topic_word(self, graph, text):
+        """"Check out with express delivery" is an instruction, not a question
+        about delivery.
+
+        The policy topics used to be matched before checkout, so "deliver"
+        caught the phrase and a shopper who asked to buy got the returns policy
+        read back instead. An explicit action phrase wins; nobody asking what
+        the delivery policy is writes "check out".
+
+        Driven through the real graph with a filled cart, because the route
+        also depends on cart state - checkout with an empty cart is correctly
+        a cart action, there being nothing yet to check out.
+        """
+        thread = f"buy-{abs(hash(text))}"
+        config = thread_config(thread)
+        graph.invoke(initial_state("s_test", GOAL), config)
+        graph.invoke(Command(resume={"decision": "approve"}), config)
+        assert graph.get_state(config).values["cart"].lines, "the cart did not fill"
+
+        result = graph.invoke({"messages": [("human", text)]}, config)
+        assert result["route"] == Route.CHECKOUT
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "how long does delivery take",
+            "do you offer free postage",
+            "can I return a sale item",
+            "do you price match",
+        ],
+    )
+    def test_a_question_about_delivery_is_still_a_policy_question(self, graph, text):
+        """The reorder must not swallow the topic it now sits above."""
+        result = _turn(graph, text, f"topic-{abs(hash(text))}")
+        assert result["route"] == Route.POLICY_QUESTION
 
 
 # ===========================================================================

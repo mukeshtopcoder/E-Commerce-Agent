@@ -1,0 +1,13 @@
+# Normalise line endings so a checkout on Windows and one on Linux produce the
+# same blobs. Without this git warns "LF will be replaced by CRLF" on every
+# add, and a file that round-trips through an editor shows as wholly changed.
+* text=auto eol=lf
+
+# Binary, never converted.
+*.png binary
+*.jpg binary
+*.pdf binary
+*.faiss binary
+
+# SVG is text, but the placeholder images are generated - keep diffs collapsed.
+frontend/public/images/*.svg linguist-generated=true

@@ -1,9 +1,10 @@
 """Catalogue endpoints: browsing without the assistant.
 
-    GET /api/products          list, with filters
-    GET /api/products/{id}     one product
-    GET /api/policies          list
-    GET /api/policies/{id}     one policy
+    GET /api/products              list, with filters
+    GET /api/products/{id}         one product
+    GET /api/products/{id}/market  our price against the sample market
+    GET /api/policies              list
+    GET /api/policies/{id}         one policy
 
 Read-only. The same ``ProductFilters`` the agents use backs the list, so the
 storefront and the assistant cannot disagree about what is in budget or in
@@ -17,7 +18,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.schemas import Policy, format_pence
-from app.services import catalog
+from app.services import catalog, price_tool
 from app.services.catalog import ProductFilters
 
 router = APIRouter(tags=["catalogue"])
@@ -121,6 +122,101 @@ def get_product(product_id: str) -> ProductOut:
         return _out(catalog.get_product(product_id))
     except catalog.UnknownProductError:
         raise HTTPException(status_code=404, detail=f"No product {product_id}.") from None
+
+
+# ===========================================================================
+# The market check - what the price bar draws
+# ===========================================================================
+
+
+class MarketQuoteOut(BaseModel):
+    """One sampled competitor price.
+
+    Note the two money fields. ``MarketPrice.price_pence`` is a hand-authored
+    field that serialises as *pounds*, so handing the raw model to the client
+    would ship a pence-named key holding pounds. This model states both forms
+    unambiguously instead.
+    """
+
+    store: str
+    price: str
+    price_pence: int
+    link: str
+    checked_at: str
+
+
+class MarketCheckOut(BaseModel):
+    """Our price against the sample, ready to render without arithmetic.
+
+    Every figure arrives formatted as well as numeric: the bar needs the
+    integers to position a marker, and the labels need strings that match
+    what the assistant says to the character.
+
+    ``label`` carries the illustrative-sample wording required by design
+    rule 6 and must be shown wherever these numbers are.
+    """
+
+    product_id: str
+    our_price: str
+    our_price_pence: int
+    quotes: list[MarketQuoteOut] = Field(default_factory=list)
+    low: str | None = None
+    low_pence: int | None = None
+    high: str | None = None
+    high_pence: int | None = None
+    median: str | None = None
+    median_pence: int | None = None
+    position: str
+    label: str
+    sampled_days_ago: int | None = None
+    summary: str
+
+
+@router.get("/products/{product_id}/market", response_model=MarketCheckOut)
+def get_market_check(product_id: str) -> MarketCheckOut:
+    """404 when the product is unknown, 404 when it has no sampled prices.
+
+    Not every product is covered, and a client asking about one that is not
+    should get a plain "no data" rather than an empty bar that implies our
+    price sits at the bottom of a range of nothing.
+    """
+    try:
+        catalog.get_product(product_id)
+    except catalog.UnknownProductError:
+        raise HTTPException(status_code=404, detail=f"No product {product_id}.") from None
+
+    check = price_tool.check_market_price(product_id)
+    if check is None or not check.prices:
+        raise HTTPException(
+            status_code=404, detail=f"No sampled market prices for {product_id}."
+        )
+
+    median = price_tool.median_pence(check)
+    return MarketCheckOut(
+        product_id=check.product_id,
+        our_price=format_pence(check.our_price_pence),
+        our_price_pence=check.our_price_pence,
+        quotes=[
+            MarketQuoteOut(
+                store=quote.store,
+                price=format_pence(quote.price_pence),
+                price_pence=quote.price_pence,
+                link=str(quote.link),
+                checked_at=quote.checked_at.isoformat(),
+            )
+            for quote in sorted(check.prices, key=lambda q: q.price_pence)
+        ],
+        low=format_pence(check.min_pence) if check.min_pence is not None else None,
+        low_pence=check.min_pence,
+        high=format_pence(check.max_pence) if check.max_pence is not None else None,
+        high_pence=check.max_pence,
+        median=format_pence(median) if median is not None else None,
+        median_pence=median,
+        position=check.position,
+        label=check.label,
+        sampled_days_ago=price_tool.age_days(check),
+        summary=price_tool.describe(check),
+    )
 
 
 @router.get("/categories", response_model=list[str])

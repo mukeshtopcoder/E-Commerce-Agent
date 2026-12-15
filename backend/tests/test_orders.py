@@ -171,7 +171,7 @@ class TestOrderContent:
         express = cart_service.set_delivery(cart, "express")
         orders.save_order("s_test", express, captured, approvals)
         raw = json.loads((data_dir / "orders.json").read_text(encoding="utf-8"))
-        assert raw[0]["delivery"]["fee_pence"] == 4.99
+        assert raw[0]["delivery"]["fee"] == 4.99
         assert orders.load_orders()[0].delivery.fee_pence == 499
 
 
@@ -253,3 +253,52 @@ class TestAtomicWrite:
         )
         with pytest.raises(orders.OrderError, match="Order 0"):
             orders.load_orders()
+
+
+# ===========================================================================
+# The delivery fee - the field that has already lost money twice
+# ===========================================================================
+
+
+class TestDeliveryFeeSurvivesDisk:
+    """``fee_pence`` is aliased ``fee`` and holds pounds on the wire.
+
+    Dumped under the field name, the key reads ``fee_pence`` while carrying
+    4.99, so anything that believed the name would be out by a hundred. The
+    express fee has already round-tripped as free delivery once (before
+    ``populate_by_name``); these tests are what stops it happening a third
+    time.
+    """
+
+    def test_express_fee_is_written_under_fee_and_read_back(
+        self, data_dir, cart, captured, approvals
+    ):
+        express = cart_service.set_delivery(cart, "express")
+        saved = orders.save_order("s_test", express, captured, approvals)
+        assert saved.delivery.fee_pence == 499
+
+        raw = json.loads((data_dir / "orders.json").read_text(encoding="utf-8"))
+        delivery = raw[0]["delivery"]
+        assert delivery["fee"] == 4.99, "pounds belong under the key 'fee'"
+        assert "fee_pence" not in delivery, "a pence-named key must not hold pounds"
+        assert delivery["fee_display"] == "\u00a34.99"
+
+        reread = orders.get_order(saved.order_id)
+        assert reread is not None
+        assert reread.delivery.fee_pence == 499, "express delivery came back free"
+        assert reread.delivery.option == "express"
+
+    def test_the_total_includes_the_fee(self, data_dir, cart, captured, approvals):
+        express = cart_service.set_delivery(cart, "express")
+        saved = orders.save_order("s_test", express, captured, approvals)
+        lines = sum(line.line_total_pence for line in saved.lines)
+        assert saved.total_pence == lines + 499
+
+    def test_a_legacy_record_keyed_fee_pence_still_reads(self, data_dir):
+        """Records written before the key was corrected must not read as free."""
+        from app.schemas import DeliveryOption
+
+        option = DeliveryOption.model_validate(
+            {"option": "express", "fee_pence": 4.99, "eta_days": "next working day"}
+        )
+        assert option.fee_pence == 499

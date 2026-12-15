@@ -113,6 +113,81 @@ class TestCatalogue:
 
 
 # ===========================================================================
+# The market check
+# ===========================================================================
+
+
+class TestMarketCheck:
+    """The price bar's data. The money trap here is that MarketPrice.price_pence
+    is a hand-authored field that serialises as pounds, so handing the raw model
+    to a client would ship a pence-named key holding 115.0. The response model
+    states both forms, and these tests hold it to that."""
+
+    def test_both_forms_of_every_figure(self, client):
+        check = client.get("/api/products/P-007/market").json()
+        assert check["our_price"] == "\u00a3129.00"
+        assert check["our_price_pence"] == 12900
+        assert check["quotes"][0]["price_pence"] == 11500, "pence, not pounds"
+        assert check["quotes"][0]["price"] == "\u00a3115.00"
+
+    def test_quotes_are_sorted_cheapest_first(self, client):
+        quotes = client.get("/api/products/P-007/market").json()["quotes"]
+        assert [q["price_pence"] for q in quotes] == sorted(
+            q["price_pence"] for q in quotes
+        )
+
+    def test_the_range_brackets_the_quotes(self, client):
+        check = client.get("/api/products/P-007/market").json()
+        pence = [q["price_pence"] for q in check["quotes"]]
+        assert check["low_pence"] == min(pence)
+        assert check["high_pence"] == max(pence)
+        assert min(pence) <= check["median_pence"] <= max(pence)
+
+    def test_the_sample_is_labelled_as_illustrative(self, client):
+        """Design rule 6: the dummy data is marked wherever it is shown."""
+        check = client.get("/api/products/P-007/market").json()
+        assert "not live data" in check["label"]
+
+    def test_no_real_retailers_are_named(self, client):
+        """Inventing prices and attributing them to real shops would be
+        fabricated competitive data. Every link is example.com."""
+        check = client.get("/api/products/P-007/market").json()
+        assert all(q["link"].startswith("https://example.com/") for q in check["quotes"])
+
+    def test_an_unknown_product_is_404(self, client):
+        assert client.get("/api/products/P-999/market").status_code == 404
+
+    def test_every_product_is_in_the_sample(self):
+        """All 40 are covered, three retailers each, so the no-data 404 is
+        unreachable with the shipped dataset.
+
+        Stated rather than skipped: a test that always skips proves nothing,
+        and the next person to thin out market_prices.json needs to know the
+        branch below exists and is currently dead. The same note applies to
+        the .13 payment decline."""
+        from app.services import price_tool
+
+        coverage = price_tool.coverage()
+        assert coverage["products_with_data"] == coverage["products_total"] == 40
+        assert coverage["entries"] == 120
+
+    def test_a_product_outside_the_sample_is_404(self, client, monkeypatch):
+        """An empty bar would imply our price sits at the bottom of a range
+        of nothing, so no data is a 404 rather than an empty range.
+
+        Reached by removing one product's data, since the shipped sample
+        covers everything."""
+        from app.api import catalog as catalog_api
+
+        monkeypatch.setattr(
+            catalog_api.price_tool, "check_market_price", lambda _product_id: None
+        )
+        response = client.get("/api/products/P-007/market")
+        assert response.status_code == 404
+        assert "No sampled market prices" in response.json()["detail"]
+
+
+# ===========================================================================
 # Chat
 # ===========================================================================
 

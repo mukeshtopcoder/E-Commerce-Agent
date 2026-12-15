@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+/* Tailwind 4 is configured in CSS rather than a JS file. These tokens are
+   the whole palette: an outdoor shop, so muted and a bit earthy, with one
+   accent used sparingly for things that need a decision. */
+@theme {
+  --color-ink: #1c1917;
+  --color-muted: #78716c;
+  --color-line: #e7e5e4;
+  --color-paper: #fafaf9;
+  --color-accent: #44586b;
+  --color-accent-soft: #e9eef3;
+  --color-warn: #9a3412;
+  --color-warn-soft: #fff7ed;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The trace panel scrolls a lot; a thin scrollbar keeps it from dominating. */
+.thin-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: var(--color-line);
+  border-radius: 3px;
+}

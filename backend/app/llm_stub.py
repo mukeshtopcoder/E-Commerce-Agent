@@ -273,10 +273,17 @@ def _build_intent(messages: list[BaseMessage]) -> Intent:
 #: more specific signals come first.
 _ROUTE_SIGNALS: tuple[tuple[Route, tuple[str, ...]], ...] = (
     (Route.OUT_OF_SCOPE, ("poem", "joke", "capital of", "write me", "sing", "weather in")),
+    # Checkout is matched before the policy topics on purpose. "Check out with
+    # express delivery" is an instruction, not a question about delivery, and
+    # with the topic words first the word "deliver" sent it to the policy agent
+    # - the shopper asked to buy and got the returns policy instead. An explicit
+    # action phrase is a stronger signal than a topic keyword; nobody asking
+    # what the returns policy is writes "check out".
+    (Route.CHECKOUT, ("check out", "checkout", "place the order", "place order",
+                      "place my order", "complete the order", "confirm the order",
+                      "confirm my order", "pay now")),
     (Route.POLICY_QUESTION, ("return", "refund", "exchange", "swap", "deliver",
                              "warranty", "guarantee", "price match", "postage")),
-    (Route.CHECKOUT, ("check out", "checkout", "place the order", "place order",
-                      "complete the order", "pay now")),
     (Route.CART_ACTION, ("add ", "put ", "basket", "cart", "buy it", "buy them",
                          "i'll take", "remove ")),
     (Route.REFINE, ("cheaper", "warmer", "lighter", "instead", "something else",

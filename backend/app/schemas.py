@@ -494,6 +494,14 @@ class DeliveryOption(BaseModel):
     falling back to the default, because nothing rejected the unknown key.
     The hand-authored models inherit this from StrictModel; this one did not.
 
+    The fee crosses the wire as **pounds under the key** ``fee``, like every
+    other hand-authored money field, which is why orders are written with
+    ``by_alias=True``: dumped under the field name the key would read
+    ``fee_pence`` while still holding pounds, and a reader who trusted that
+    name would be wrong by a factor of a hundred. ``fee_display`` is there so
+    no caller has to format money itself; ``format_pence`` is the only place
+    money becomes a string.
+
     Neither design document defined these, but Gate 2 shows a fee and a total,
     so the numbers have to come from somewhere defensible (open question OQ-8).
     The policy wording in POL-04 and POL-05 must mirror whatever is set here.
@@ -508,6 +516,11 @@ class DeliveryOption(BaseModel):
     @field_serializer("fee_pence")
     def _ser_fee(self, v: int) -> float:
         return _pence_to_pounds(v)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def fee_display(self) -> str:
+        return format_pence(self.fee_pence)
 
 
 class Cart(BaseModel):
