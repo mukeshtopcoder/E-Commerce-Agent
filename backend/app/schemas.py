@@ -510,6 +510,29 @@ class Cart(BaseModel):
         return not self.lines
 
 
+class EnrolledCard(BaseModel):
+    """A tokenised demo card. Design rule 5: no real card data exists.
+
+    There is deliberately no field for a card number. Not "we don't populate
+    it" - the model cannot hold one, so no amount of careless code can put a
+    PAN into graph state, a checkpoint, a log line or an order record.
+
+    What the agent sees is ``token_ref``. What the shopper sees is
+    ``masked``. Neither is a card.
+    """
+
+    token_ref: str = Field(description="e.g. tok_mock_a1b2c3d4e5f6")
+    brand: Literal["Visa", "Mastercard", "American Express"] = "Visa"
+    last4: str = Field(pattern=r"^\d{4}$")
+    expiry: str = Field(pattern=r"^\d{2}/\d{2}$", description="MM/YY")
+    cardholder: str = "Demo Customer"
+
+    @property
+    def masked(self) -> str:
+        """What the checkout page shows. Never more than this."""
+        return f"{self.brand} •••• {self.last4}"
+
+
 class PurchaseIntent(BaseModel):
     """The spending mandate created at Gate 1 and spent at Gate 2.
 

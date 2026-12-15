@@ -9,15 +9,14 @@ turns into movement.
 ----------------------------------------------------------------------------
 What is wired, and what is not yet
 ----------------------------------------------------------------------------
-Five nodes exist: orchestrator, discovery, comparison, policy, assemble.
-Two do not:
+Six nodes exist: orchestrator, discovery, comparison, policy, assemble, cart.
+One does not:
 
-* **cart / Gate 1** (step 33) - cart_action currently falls through to
-  assemble, so the route resolves to an answer rather than an error.
-* **checkout / Gate 2** (step 39) - same.
+* **checkout / Gate 2** (step 39) - the checkout route currently falls
+  through to assemble, so it resolves to an answer rather than an error.
 
 Those routes produce a sensible reply today and the right behaviour later.
-This file is expected to be edited twice more; a graph that grows with
+This file is expected to be edited once more; a graph that grows with
 its nodes is not a smell.
 
 ----------------------------------------------------------------------------
@@ -41,6 +40,7 @@ from langgraph.graph import END, START, StateGraph
 from app import schemas
 from app.config import settings
 from app.graph.nodes.assemble import assemble_node
+from app.graph.nodes.cart import cart_node
 from app.graph.nodes.comparison import comparison_node
 from app.graph.nodes.discovery import discovery_node
 from app.graph.nodes.orchestrator import orchestrator_node, route_from_state
@@ -51,6 +51,7 @@ from app.schemas import Route
 ORCHESTRATOR = "orchestrator"
 DISCOVERY = "discovery"
 COMPARISON = "comparison"
+CART = "cart"
 POLICY = "policy"
 ASSEMBLE = "assemble"
 
@@ -62,9 +63,9 @@ ROUTE_ENTRY: dict[str, str] = {
     Route.REFINE.value: DISCOVERY,
     Route.PRODUCT_QUESTION.value: DISCOVERY,
     Route.POLICY_QUESTION.value: POLICY,
-    # Until step 33 and step 39 these resolve to an answer rather than an
-    # error. The capability is missing; the graph is not broken.
-    Route.CART_ACTION.value: ASSEMBLE,
+    Route.CART_ACTION.value: CART,
+    # Until step 39 this resolves to an answer rather than an error. The
+    # capability is missing; the graph is not broken.
     Route.CHECKOUT.value: ASSEMBLE,
     Route.OUT_OF_SCOPE.value: ASSEMBLE,
 }
@@ -128,6 +129,24 @@ def make_checkpointer() -> InMemorySaver:
     return InMemorySaver(serde=serde)
 
 
+def _after_assemble(state: ShopState) -> str:
+    """A full recommendation offers to put the top pick in the cart.
+
+    Only on find_and_recommend, and only when something was actually found.
+    A refine, a policy answer or a refusal ends with the answer - opening an
+    approval card after "can I return the socks?" would be absurd.
+    """
+    if state.get("route") != Route.FIND_AND_RECOMMEND:
+        return END
+    if not (state.get("candidates") or []):
+        return END
+    recommendation = state.get("recommendation")
+    if recommendation is not None and recommendation.fallback_used:
+        # The answer could not be grounded, so there is nothing to approve.
+        return END
+    return CART
+
+
 def build_graph(checkpointer: Any | None = None):
     """Wire and compile the graph.
 
@@ -142,6 +161,7 @@ def build_graph(checkpointer: Any | None = None):
     graph.add_node(COMPARISON, comparison_node)
     graph.add_node(POLICY, policy_node)
     graph.add_node(ASSEMBLE, assemble_node)
+    graph.add_node(CART, cart_node)
 
     graph.add_edge(START, ORCHESTRATOR)
     graph.add_conditional_edges(ORCHESTRATOR, route_from_state, ROUTE_ENTRY)
@@ -150,7 +170,10 @@ def build_graph(checkpointer: Any | None = None):
     )
     graph.add_edge(COMPARISON, POLICY)
     graph.add_edge(POLICY, ASSEMBLE)
-    graph.add_edge(ASSEMBLE, END)
+    graph.add_conditional_edges(
+        ASSEMBLE, _after_assemble, {CART: CART, END: END}
+    )
+    graph.add_edge(CART, END)
 
     return graph.compile(checkpointer=checkpointer or make_checkpointer())
 
@@ -188,12 +211,10 @@ def thread_config(thread_id: str) -> dict[str, Any]:
 def describe_graph() -> dict[str, Any]:
     """Shape of the graph, for /api/health and for the trace panel."""
     return {
-        "nodes": [ORCHESTRATOR, DISCOVERY, COMPARISON, POLICY, ASSEMBLE],
+        "nodes": [ORCHESTRATOR, DISCOVERY, COMPARISON, POLICY, ASSEMBLE, CART],
         "routes": dict(ROUTE_ENTRY),
-        "pending_nodes": {
-            "cart (gate 1)": "step 33",
-            "checkout (gate 2)": "step 39",
-        },
+        "pending_nodes": {"checkout (gate 2)": "step 39"},
+        "gates": {"gate 1": CART},
         "checkpointer": "InMemorySaver",
         "max_node_steps": settings.MAX_NODE_STEPS_PER_RUN,
     }
