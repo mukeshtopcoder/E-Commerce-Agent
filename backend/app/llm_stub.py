@@ -571,6 +571,16 @@ class StubChatModel(BaseChatModel):
     call_site: str = ""
     tier: str = "main"
     max_tokens: int = 1024
+    #: Set by the provider seam to ``llm.record_estimated_usage``. Both the
+    #: plain and the structured path report through it, because the
+    #: structured path never reaches ``_generate`` - it synthesises the
+    #: object directly - so a callback alone would miss most of the traffic.
+    #: Typed Any to keep it out of the pydantic schema.
+    usage_sink: Any = None
+
+    def _report(self, prompt_chars: int, output_chars: int) -> None:
+        if self.usage_sink is not None:
+            self.usage_sink(self.call_site, self.tier, prompt_chars, output_chars)
 
     @property
     def _llm_type(self) -> str:
@@ -594,10 +604,22 @@ class StubChatModel(BaseChatModel):
         else:
             text = _compose_answer(payload, call_site=self.call_site)
 
+        # Token counts estimated at four characters each, the usual rough
+        # figure for English. They exist so the usage ledger and the cost
+        # arithmetic are exercised offline rather than first meeting real
+        # numbers at the cutover; every one is tagged "estimated" and the
+        # reports say so. model_name stays "stub" - a trace must never claim
+        # a call that did not happen.
+        prompt_chars = sum(len(str(m.content)) for m in messages)
+        self._report(prompt_chars, len(text))
         message = AIMessage(
             content=text,
             response_metadata={"model_name": "stub", "call_site": self.call_site},
-            usage_metadata={"input_tokens": 0, "output_tokens": 0, "total_tokens": 0},
+            usage_metadata={
+                "input_tokens": prompt_chars // 4,
+                "output_tokens": len(text) // 4,
+                "total_tokens": (prompt_chars + len(text)) // 4,
+            },
         )
         return ChatResult(generations=[ChatGeneration(message=message)])
 
@@ -622,6 +644,12 @@ class StubChatModel(BaseChatModel):
 
         def _invoke(messages: Any) -> Any:
             msgs = _coerce_messages(messages)
+            # Charged before the behaviour check: a real malformed response
+            # costs tokens too.
+            self._report(
+                sum(len(str(m.content)) for m in msgs),
+                len(getattr(schema, "__name__", "")) + 120,
+            )
 
             if current_behaviour() is StubBehaviour.MALFORMED_STRUCTURED:
                 # Raises ValidationError, exactly as a bad real response would,

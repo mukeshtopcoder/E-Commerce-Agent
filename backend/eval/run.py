@@ -5,12 +5,26 @@
     python -m eval.run --case D01      one case
     python -m eval.run --quiet         summary only
 
+    python -m eval.run --no-judge      skip the model judge
+
 Built during Phase 3 rather than Phase 5 on purpose. Four of the plan's
 metrics are pure code checks - routing, retrieval recall, constraint
 satisfaction, gate compliance - so they can run against the stub today and
-catch regressions for the rest of the build. The model-dependent ones
-(groundedness judging, latency, cost) arrive at step 59, once there is a real
-model to measure.
+catch regressions for the rest of the build.
+
+The three model-dependent metrics arrived at step 59:
+
+  latency    measured all along; now reported as p50/p90/max rather than a
+             bare median, because a demo is ruined by the slow tail, not by
+             the middle.
+  cost       read from the provider's own token report through the usage
+             ledger in app/llm.py. On the stub the tokens are estimated from
+             character counts and every figure says so - it exercises the
+             arithmetic offline, it is not a bill.
+  grounded   a Haiku judge, asked whether each sentence of an answer is
+             supported by the sources that answer was given. It runs only
+             against a real model: asking the stub to judge the stub would
+             be two halves of the same fixture agreeing with each other.
 
 Every expectation in testset.json is derived from the catalogue rather than
 from a previous run, so a regression shows up as a failure rather than as a
@@ -29,12 +43,15 @@ from typing import Any
 
 from langgraph.types import Command
 
-from app.config import BACKEND_DIR
+from app.config import BACKEND_DIR, settings
 from app.graph.build import build_graph, thread_config
 from app.graph.state import initial_state
 from app.rag import embeddings, index
 from app.schemas import format_pence
 from app.services import catalog, payment_sim
+from pydantic import BaseModel, Field
+
+from app import llm
 
 TESTSET = BACKEND_DIR / "eval" / "testset.json"
 RESULTS_DIR = BACKEND_DIR / "eval" / "results"
@@ -202,12 +219,95 @@ def _why_forbidden(case: dict, product_id: str) -> str:
 # ===========================================================================
 
 
-def run_case(graph, case: dict) -> dict:
+
+# ===========================================================================
+# The groundedness judge
+# ===========================================================================
+
+
+class Judgement(BaseModel):
+    """What the judge is asked for. Deliberately narrow.
+
+    A 1-5 "quality" score would measure the judge's taste. These three
+    questions have a right answer that a careful reader could check, which is
+    the only kind of judgement worth automating.
+    """
+
+    supported: bool = Field(
+        description="Every factual claim in the answer is supported by the sources."
+    )
+    invented: list[str] = Field(
+        default_factory=list,
+        description="Claims in the answer that the sources do not support. Empty if none.",
+    )
+    cited_ids_all_supplied: bool = Field(
+        description="Every id the answer cites appears among the sources."
+    )
+    reason: str = Field(description="One sentence, naming the worst problem or 'clean'.")
+
+
+JUDGE_PROMPT = """You are checking one answer from a shopping assistant against \
+the exact catalogue entries and policies it was given.
+
+Your job is not to say whether the answer is helpful. It is to say whether \
+every factual claim in it - prices, features, sizes, stock, policy terms - is \
+supported by the sources below. An answer that is vague is fine. An answer \
+that states a fact the sources do not contain is not, however plausible it is.
+
+Treat a price as unsupported unless the exact figure appears in a source.
+Treat a product or policy id as uncited if it is not in the sources.
+
+<sources>
+{sources}
+</sources>
+
+<answer>
+{answer}
+</answer>"""
+
+
+def judge_answer(answer: str, source_texts: list[str]) -> dict[str, Any] | None:
+    """Ask Haiku whether the answer is grounded in its sources.
+
+    Returns None when there is nothing to judge, or when the judge itself
+    fails - a broken judge must not be reported as a failed case. Its own
+    cost is recorded under the ``eval_judge`` call site, so it never hides
+    inside the agents' figures.
+    """
+    if not answer or not source_texts:
+        return None
+    try:
+        verdict = llm.structured(
+            Judgement, tier="fast", max_tokens=700, call_site="eval_judge"
+        ).invoke(
+            JUDGE_PROMPT.format(sources="\n\n".join(source_texts), answer=answer)
+        )
+    except Exception as exc:  # the judge is instrumentation, not a gate
+        return {"error": f"{type(exc).__name__}: {exc}"}
+    return verdict.model_dump()
+
+
+def _source_texts(state: dict) -> list[str]:
+    """The documents the answer was actually given, not the whole catalogue.
+
+    Judging against everything in stock would pass an answer that cited a
+    real product the agent never retrieved - which is precisely the failure
+    the grounding checker exists to catch. Retrieval stores the document text
+    it ranked, so this is the same string the prompt carried, character for
+    character, rather than one rebuilt and hoped to match.
+    """
+    retrieved = [*(state.get("candidates") or []), *(state.get("retrieved_policies") or [])]
+    return [item.source_text for item in retrieved if getattr(item, "source_text", "")]
+
+
+def run_case(graph, case: dict, judge: bool = False) -> dict:
     """One case, start to finish, including any gate it opens."""
     case_id = case["id"]
     session = f"eval_{case_id}"
     config = thread_config(f"eval-{case_id}")
     payment_sim.reset()
+    # Per case, so the cost figure is this case's and not the run's so far.
+    llm.reset_usage()
 
     started = time.perf_counter()
     error: str | None = None
@@ -256,6 +356,12 @@ def run_case(graph, case: dict) -> dict:
         {"check": "ran without crashing", "ok": False, "detail": error}
     ]
 
+    # Read before judging, so the judge's own tokens are not billed to the
+    # agents it is judging.
+    usage = llm.usage_report()
+    answer = state.get("recommendation").text if state.get("recommendation") else None
+    verdict = judge_answer(answer or "", _source_texts(state)) if judge else None
+
     return {
         "id": case_id,
         "group": case["group"],
@@ -263,10 +369,12 @@ def run_case(graph, case: dict) -> dict:
         "passed": all(c["ok"] for c in checks),
         "checks": checks,
         "elapsed_ms": elapsed_ms,
+        "usage": usage,
+        "judge": verdict,
         "route": (state.get("route").value if state.get("route") else None),
         "products": _products(state),
         "policies": _policies(state),
-        "answer": (state.get("recommendation").text if state.get("recommendation") else None),
+        "answer": answer,
         "error": error,
         "requires_real_model": case.get("requires_real_model"),
     }
@@ -281,6 +389,17 @@ def summarise(results: list[dict]) -> dict[str, Any]:
 
     all_checks = [c for r in results for c in r["checks"]]
     flagged = [r for r in results if r.get("requires_real_model")]
+
+    # Latency as p50/p90/max, not a bare median. A demo is ruined by the slow
+    # tail, and a median of 33ms hides a case that takes four seconds.
+    times = sorted(r["elapsed_ms"] for r in results)
+    def _at(fraction: float) -> int:
+        if not times:
+            return 0
+        return times[min(len(times) - 1, int(len(times) * fraction))]
+
+    usages = [r.get("usage") or {} for r in results]
+    costs = [u.get("usd") for u in usages]
     return {
         "cases": len(results),
         "cases_passed": sum(r["passed"] for r in results),
@@ -289,8 +408,22 @@ def summarise(results: list[dict]) -> dict[str, Any]:
         "checks": len(all_checks),
         "checks_passed": sum(c["ok"] for c in all_checks),
         "by_group": by_group,
-        "median_ms": sorted(r["elapsed_ms"] for r in results)[len(results) // 2]
-        if results else 0,
+        "median_ms": _at(0.5),
+        "p50_ms": _at(0.5),
+        "p90_ms": _at(0.9),
+        "max_ms": times[-1] if times else 0,
+        "calls": sum(u.get("calls", 0) for u in usages),
+        "input_tokens": sum(u.get("input_tokens", 0) for u in usages),
+        "output_tokens": sum(u.get("output_tokens", 0) for u in usages),
+        # None, not zero, if any case could not be priced - see llm.usage_report.
+        "usd": None if any(c is None for c in costs) else sum(costs),
+        "cost_estimated": any(u.get("estimated") for u in usages),
+        "judged": sum(1 for r in results if r.get("judge")),
+        "judged_grounded": sum(
+            1 for r in results
+            if (r.get("judge") or {}).get("supported")
+            and (r.get("judge") or {}).get("cited_ids_all_supplied")
+        ),
     }
 
 
@@ -305,7 +438,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--case", help="only this case id")
     parser.add_argument("--quiet", action="store_true", help="summary only")
     parser.add_argument("--no-save", action="store_true", help="do not write a results file")
+    parser.add_argument(
+        "--judge",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="run the groundedness judge (default: on with a real provider, off on the stub)",
+    )
     args = parser.parse_args(argv)
+
+    # Judging the stub with the stub is two halves of one fixture agreeing
+    # with each other, so it is off by default there - but it can be forced
+    # on with --judge to check the plumbing.
+    judge = settings.LLM_PROVIDER == "anthropic" if args.judge is None else args.judge
 
     cases = json.loads(TESTSET.read_text(encoding="utf-8"))["cases"]
     if args.group:
@@ -319,12 +463,18 @@ def main(argv: list[str] | None = None) -> int:
     print(f"loading model and indexes ...", flush=True)
     embeddings.warm()
     index.build_indexes()
+    # Building the first structured-output runnable costs about three
+    # seconds. Without this it lands inside whichever case runs first and is
+    # reported as that case's latency - the p90/max columns made it obvious
+    # the moment they existed. main.py has always warmed it at startup; the
+    # harness did not.
+    llm.warm_llm()
     graph = build_graph()
 
     print(f"running {len(cases)} case(s)\n")
     results = []
     for case in cases:
-        result = run_case(graph, case)
+        result = run_case(graph, case, judge=judge)
         results.append(result)
         if result["passed"]:
             mark = "pass"
@@ -349,8 +499,41 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  {summary['stub_limited_failing']} case(s) marked [stub]: known stub "
               f"routing limits, expected to pass at the cutover")
     print(f"  cases  {summary['cases_passed']}/{summary['cases']}"
-          f"   checks {summary['checks_passed']}/{summary['checks']}"
-          f"   median {summary['median_ms']}ms")
+          f"   checks {summary['checks_passed']}/{summary['checks']}")
+    print(f"  latency  p50 {summary['p50_ms']}ms   p90 {summary['p90_ms']}ms"
+          f"   max {summary['max_ms']}ms")
+
+    cost = summary["usd"]
+    tokens = f"{summary['input_tokens']} in / {summary['output_tokens']} out"
+    if cost is None:
+        money = "unpriced (a model with no price in the table)"
+    elif summary["cost_estimated"]:
+        # Said in full every run. A figure this small is exactly the kind a
+        # reader would quote in a slide without noticing it was a guess.
+        money = f"~${cost:.4f} ESTIMATED from character counts, not a bill"
+    else:
+        money = f"${cost:.4f}"
+    print(f"  spend    {summary['calls']} calls   {tokens} tokens   {money}")
+
+    if judge:
+        print(f"  grounded {summary['judged_grounded']}/{summary['judged']} judged")
+        if settings.LLM_PROVIDER != "anthropic":
+            # Without this line a reader sees "grounded 0/30" and concludes
+            # the answers are ungrounded, when in fact nothing was judged.
+            print("           ^ the stub is judging the stub: plumbing check "
+                  "only, these verdicts mean nothing")
+        for result in results:
+            verdict = result.get("judge") or {}
+            if verdict.get("error"):
+                print(f"           {result['id']}: judge failed - {verdict['error']}")
+            elif verdict and not (
+                verdict.get("supported") and verdict.get("cited_ids_all_supplied")
+            ):
+                print(f"           {result['id']}: {verdict.get('reason')}")
+                for claim in verdict.get("invented") or []:
+                    print(f"             unsupported: {claim}")
+    else:
+        print("  grounded not judged (stub provider; pass --judge to force)")
 
     if not args.no_save:
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
